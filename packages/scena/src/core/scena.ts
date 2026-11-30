@@ -11,6 +11,7 @@ import { createLayoutAPI, createLayoutRegistry } from './controls/layout.js';
 import { createSessionAPI } from './controls/session.js';
 import { createShellRegistry } from './controls/shell.js';
 import { createManifestAPI } from './controls/manifest.js';
+import { createLinks } from './controls/links.js';
 
 import { createPermissionEngine } from './resolve/permissions.js';
 import { createReactiveStore } from './store/reactive-store.js';
@@ -120,6 +121,7 @@ export const createScena: CreateScena = (
     manifest,
     events,
     when,
+    links: createLinks(),
     open: surfaces.open.bind(surfaces),
     openResource: surfaces.openResource.bind(surfaces),
     execute: commands.execute.bind(commands),
