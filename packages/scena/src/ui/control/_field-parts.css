@@ -60,6 +60,28 @@
   padding: 1px;
 }
 
+/* The lock of a read-only field, at the end of its box. */
+.oo-control__lock {
+  position: absolute;
+  inset-inline-end: calc(var(--input-padding-x) + 1px);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--oo-color-muted);
+  font-size: var(--oo-font-size-sm);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.oo-textarea ~ .oo-control__lock {
+  top: calc(var(--textarea-padding-y, var(--input-padding-y)) + 2px);
+  transform: none;
+}
+
+.oo-input[readonly],
+.oo-textarea[readonly] {
+  padding-inline-end: calc(var(--input-padding-x) + 1.25em);
+}
+
 /* Loading state */
 .oo-form[data-loading='true'] {
   pointer-events: none;
