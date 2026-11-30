@@ -100,6 +100,9 @@ export interface SchemaFormProps {
   // The dotted path of the object this form edits inside the root form, set
   // on nested sections; field paths start from it.
   fieldPath?: string;
+  // Every field shows its value and takes no change, as a field whose schema
+  // says `readOnly` does. The JSON view stays editable; the app decides what it saves.
+  readOnly?: boolean;
   style?: CSSProperties;
 }
 
@@ -144,6 +147,7 @@ export function SchemaForm({
   onJsonValidChange,
   fieldActions,
   fieldPath,
+  readOnly,
   style,
 }: SchemaFormProps) {
   const { t } = useI18n();
@@ -256,7 +260,8 @@ export function SchemaForm({
   function renderField(key: string, field: JsonSchemaField): ReactNode {
     const control = renderControl(key, field);
     if (!fieldActions || control === null) return control;
-    const inValue = Object.hasOwn(internal, key);
+    // A locked field offers no reset: it holds what it was given.
+    const inValue = Object.hasOwn(internal, key) && readOnly !== true && field.readOnly !== true;
     return (
       <FieldRow
         key={key}
@@ -283,7 +288,11 @@ export function SchemaForm({
 
     const type = effectiveType(field);
     const isEnum = (field.enum?.length ?? 0) > 0 || (field['x-enumOptions']?.length ?? 0) > 0;
-    const set = (next: unknown) => setField(key, next);
+    const locked = readOnly === true || field.readOnly === true;
+    // A locked field takes no change, whatever its control reports.
+    const set = (next: unknown) => {
+      if (!locked) setField(key, next);
+    };
     const meta: FieldMeta = {
       label: field.title ?? key,
       hint: cleanDescription(field.description),
@@ -308,6 +317,7 @@ export function SchemaForm({
             jsonTextRoot={childToggle}
             fieldActions={fieldActions}
             fieldPath={fieldPath === undefined ? key : `${fieldPath}.${key}`}
+            readOnly={locked}
           />
         </FormSection>
       );
@@ -322,7 +332,7 @@ export function SchemaForm({
     if (isComposite) {
       return (
         <Field key={key} name={key} label={meta.label} hint={meta.hint} required={meta.required} typeTag={meta.typeTag} error={meta.error}>
-          <SchemaControl field={field} value={internal[key]} onChange={set} required={meta.required} error={meta.error} namespace={childNamespace} formatRenderers={formatRenderers} jsonEditor={jsonEditor} views={views} jsonTextFields={childToggle} />
+          <SchemaControl field={field} value={internal[key]} onChange={set} required={meta.required} error={meta.error} namespace={childNamespace} formatRenderers={formatRenderers} jsonEditor={jsonEditor} views={views} jsonTextFields={childToggle} readOnly={locked} />
         </Field>
       );
     }
@@ -340,6 +350,7 @@ export function SchemaForm({
         namespace={childNamespace}
         formatRenderers={formatRenderers} jsonEditor={jsonEditor}
         views={views}
+        readOnly={locked}
       />
     );
   }
@@ -388,12 +399,13 @@ export function SchemaForm({
       patterns={resolved.patternProperties}
       value={internal}
       named={Object.keys(properties)}
-      onChange={commit}
+      onChange={readOnly === true ? () => undefined : commit}
       namespace={namespace}
       formatRenderers={formatRenderers}
       jsonEditor={jsonEditor}
       views={views}
       jsonTextFields={childToggle}
+      readOnly={readOnly === true}
     />
   ) : null;
 
@@ -435,10 +447,13 @@ interface SchemaControlProps {
   views?: SchemaFormView[];
   // Whether nested object forms rendered by this control show their switch.
   jsonTextFields?: boolean;
+  // The parent is read-only, so this control is too, whatever its own schema says.
+  readOnly?: boolean;
 }
 
-function SchemaControl({ field, value, onChange, meta, required, error, namespace, formatRenderers, jsonEditor, views, jsonTextFields }: SchemaControlProps) {
+function SchemaControl({ field, value, onChange, meta, required, error, namespace, formatRenderers, jsonEditor, views, jsonTextFields, readOnly }: SchemaControlProps) {
   const { t } = useI18n();
+  const locked = readOnly === true || field.readOnly === true;
   const unionOptions = normalizeUnionOptions(field);
   const [unionIndex, setUnionIndex] = useState(() => unionIndexOf(unionOptions, value));
 
@@ -463,6 +478,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
         <ChoicePicker
           options={options}
           value={String(idx)}
+          disabled={locked}
           onChange={(v) => {
             const next = Number(v);
             const safe = Number.isFinite(next) ? Math.max(0, Math.min(next, unionOptions.length - 1)) : 0;
@@ -470,7 +486,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
             onChange(defaultValueForSchema(unionOptions[safe]!));
           }}
         />
-        <SchemaControl field={current} value={value} onChange={onChange} namespace={namespace} formatRenderers={formatRenderers} jsonEditor={jsonEditor} views={views} jsonTextFields={jsonTextFields} />
+        <SchemaControl field={current} value={value} onChange={onChange} namespace={namespace} formatRenderers={formatRenderers} jsonEditor={jsonEditor} views={views} jsonTextFields={jsonTextFields} readOnly={locked} />
       </div>
     );
   }
@@ -478,12 +494,13 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
   // Custom format renderer — checked before the built-in dispatch.
   if (field.format && formatRenderers?.[field.format]) {
     const Renderer = formatRenderers[field.format]!;
-    return <Renderer value={value} onChange={onChange} field={field} error={error} />;
+    // A renderer reads the lock from `field.readOnly`, inherited ones included.
+    return <Renderer value={value} onChange={onChange} field={locked && field.readOnly !== true ? { ...field, readOnly: true } : field} error={error} />;
   }
 
   // `{}` is any JSON value, so only its JSON text can hold it.
   if (isAnyValue(field)) {
-    return <JsonText value={value} fits={() => true} shape="JSON" onChange={onChange} jsonEditor={jsonEditor} schema={field} fitRows />;
+    return <JsonText value={value} fits={() => true} shape="JSON" onChange={onChange} jsonEditor={jsonEditor} schema={field} fitRows readOnly={locked} />;
   }
 
   const type = effectiveType(field);
@@ -512,6 +529,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
         options={withPlaceholder}
         value={String(value ?? field.default ?? '')}
         onChange={(v) => onChange(v)}
+        disabled={locked}
         label={meta?.label}
         hint={meta?.hint}
         error={meta?.error}
@@ -526,6 +544,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
       <CheckBox
         value={Boolean(value ?? field.default ?? false)}
         onChange={(v) => onChange(v)}
+        disabled={locked}
         label={meta?.label}
         hint={meta?.hint}
         error={meta?.error}
@@ -542,6 +561,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
         min={field.minimum}
         max={field.maximum}
         onChange={(s) => onChange(s === '' ? undefined : Number(s))}
+        readOnly={locked}
         label={meta?.label}
         hint={meta?.hint}
         error={meta?.error}
@@ -559,6 +579,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
         min={field.minimum}
         max={field.maximum}
         onChange={(s) => onChange(s === '' ? undefined : Number(s))}
+        readOnly={locked}
         label={meta?.label}
         hint={meta?.hint}
         error={meta?.error}
@@ -569,7 +590,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
   }
 
   if (type === 'array') {
-    return <ArrayControl field={field} value={value} onChange={onChange} namespace={namespace} formatRenderers={formatRenderers} jsonEditor={jsonEditor} views={views} jsonTextFields={jsonTextFields} />;
+    return <ArrayControl field={field} value={value} onChange={onChange} namespace={namespace} formatRenderers={formatRenderers} jsonEditor={jsonEditor} views={views} jsonTextFields={jsonTextFields} readOnly={locked} />;
   }
 
   if (type === 'object') {
@@ -582,6 +603,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
         formatRenderers={formatRenderers} jsonEditor={jsonEditor}
         views={views}
         jsonTextRoot={jsonTextFields}
+        readOnly={locked}
       />
     );
   }
@@ -595,6 +617,7 @@ function SchemaControl({ field, value, onChange, meta, required, error, namespac
       rows={rows ?? undefined}
       value={String(value ?? field.default ?? '')}
       onChange={(s) => onChange(s)}
+      readOnly={locked}
       label={meta?.label}
       hint={meta?.hint}
       error={meta?.error}
@@ -617,9 +640,11 @@ interface JsonTextProps {
   schema: JsonSchemaField;
   /** Grow the text box with its lines, up to five, instead of five always. */
   fitRows?: boolean;
+  /** Show the text and take no edit. */
+  readOnly?: boolean;
 }
 
-function JsonText({ value, fits, shape, onChange, jsonEditor, schema, fitRows }: JsonTextProps) {
+function JsonText({ value, fits, shape, onChange, jsonEditor, schema, fitRows, readOnly }: JsonTextProps) {
   const shown = value === undefined ? '' : JSON.stringify(value, null, 2);
   const [text, setText] = useState(shown);
   const [error, setError] = useState<string | null>(null);
@@ -640,9 +665,12 @@ function JsonText({ value, fits, shape, onChange, jsonEditor, schema, fitRows }:
     sent.current = JSON.stringify(problem.parsed, null, 2);
     onChange(problem.parsed);
   };
+  const rows = fitRows ? Math.min(5, text.split('\n').length) : 5;
+  // A JSON editor takes no lock, so a locked text is a plain read-only box.
+  if (readOnly === true) return <TextField multiline rows={rows} value={text} readOnly onChange={() => undefined} />;
   return (
     <>
-      {jsonEditor ? <JsonEditorBox editor={jsonEditor} value={text} onChange={edit} schema={schema} /> : <TextField multiline rows={fitRows ? Math.min(5, text.split('\n').length) : 5} value={text} onChange={edit} />}
+      {jsonEditor ? <JsonEditorBox editor={jsonEditor} value={text} onChange={edit} schema={schema} /> : <TextField multiline rows={rows} value={text} onChange={edit} />}
       <JsonError error={error} />
     </>
   );
@@ -659,15 +687,17 @@ interface ArrayControlProps {
   jsonEditor?: JsonEditor;
   views?: SchemaFormView[];
   jsonTextFields?: boolean;
+  // Each item is locked, and there is no add or remove.
+  readOnly?: boolean;
 }
 
-function ArrayControl({ field, value, onChange, namespace, formatRenderers, jsonEditor, views, jsonTextFields }: ArrayControlProps) {
+function ArrayControl({ field, value, onChange, namespace, formatRenderers, jsonEditor, views, jsonTextFields, readOnly }: ArrayControlProps) {
   const { t } = useI18n();
   const items = Array.isArray(value) ? value : [];
   const itemSchema = resolveArrayItemSchema(field);
 
   // Tuple arrays — edited as raw JSON.
-  if (!itemSchema) return <JsonText value={items} fits={Array.isArray} shape="an array" onChange={onChange} jsonEditor={jsonEditor} schema={field} />;
+  if (!itemSchema) return <JsonText value={items} fits={Array.isArray} shape="an array" onChange={onChange} jsonEditor={jsonEditor} schema={field} readOnly={readOnly} />;
 
   return (
     <div className="oo-schema-form__array">
@@ -682,25 +712,28 @@ function ArrayControl({ field, value, onChange, namespace, formatRenderers, json
               formatRenderers={formatRenderers} jsonEditor={jsonEditor}
               views={views}
               jsonTextFields={jsonTextFields}
+              readOnly={readOnly}
             />
           </div>
-          <button
+          {readOnly === true ? null : <button
             type="button"
             className="oo-schema-form__array-remove"
             onClick={() => onChange(items.filter((_, i) => i !== index))}
             aria-label={t('form/removeItem', 'Remove item')}
           >
             {NAMED_GLYPH.closePanel}
-          </button>
+          </button>}
         </div>
       ))}
-      <button
-        type="button"
-        className="oo-btn oo-schema-form__array-add"
-        onClick={() => onChange([...items, defaultValueForSchema(itemSchema)])}
-      >
-        {t('form/addItem', '+ add item')}
-      </button>
+      {readOnly === true ? null : (
+        <button
+          type="button"
+          className="oo-btn oo-schema-form__array-add"
+          onClick={() => onChange([...items, defaultValueForSchema(itemSchema)])}
+        >
+          {t('form/addItem', '+ add item')}
+        </button>
+      )}
     </div>
   );
 }
@@ -720,13 +753,15 @@ interface MapControlProps {
   jsonEditor?: JsonEditor;
   views?: SchemaFormView[];
   jsonTextFields?: boolean;
+  // Each row is locked, and there is no add, rename or remove.
+  readOnly?: boolean;
 }
 
 // The keys of an object that its schema does not name, one row each: a name,
 // a value drawn from the first `patternProperties` schema its name matches,
 // else from `additionalProperties`, and remove. A new row starts from a name
 // typed below the rows.
-function MapControl({ valueSchema, patterns, value, named, onChange, namespace, formatRenderers, jsonEditor, views, jsonTextFields }: MapControlProps) {
+function MapControl({ valueSchema, patterns, value, named, onChange, namespace, formatRenderers, jsonEditor, views, jsonTextFields, readOnly }: MapControlProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState('');
   const entries = Object.keys(value).filter((key) => !named.includes(key));
@@ -754,7 +789,11 @@ function MapControl({ valueSchema, patterns, value, named, onChange, namespace, 
     <div className="oo-schema-form__map">
       {entries.map((key, index) => (
         <div className="oo-schema-form__map-entry" key={index}>
-          <MapName name={key} taken={(name) => name !== key && taken(name)} onRename={(to) => rename(key, to)} />
+          {readOnly === true ? (
+            <div className="oo-schema-form__map-name"><TextField value={key} readOnly onChange={() => undefined} /></div>
+          ) : (
+            <MapName name={key} taken={(name) => name !== key && taken(name)} onRename={(to) => rename(key, to)} />
+          )}
           <div className="oo-schema-form__map-value">
             <SchemaControl
               field={entrySchema(key, valueSchema, patterns)}
@@ -765,19 +804,20 @@ function MapControl({ valueSchema, patterns, value, named, onChange, namespace, 
               jsonEditor={jsonEditor}
               views={views}
               jsonTextFields={jsonTextFields}
+              readOnly={readOnly}
             />
           </div>
-          <button
+          {readOnly === true ? null : <button
             type="button"
             className="oo-schema-form__array-remove"
             onClick={() => remove(key)}
             aria-label={t('form/removeEntry', { fallback: 'Remove {name}', name: key })}
           >
             {NAMED_GLYPH.closePanel}
-          </button>
+          </button>}
         </div>
       ))}
-      <div className="oo-schema-form__map-add">
+      {readOnly === true ? null : <div className="oo-schema-form__map-add">
         <TextField
           value={draft}
           placeholder={t('form/entryName', 'Name')}
@@ -787,7 +827,7 @@ function MapControl({ valueSchema, patterns, value, named, onChange, namespace, 
         <button type="button" className="oo-btn oo-schema-form__array-add" disabled={draft === '' || draftError !== undefined} onClick={add}>
           {t('form/addEntry', '+ add')}
         </button>
-      </div>
+      </div>}
     </div>
   );
 }
