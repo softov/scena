@@ -1,4 +1,6 @@
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useOptionalScena } from '../../react/ScenaProvider.js';
+import type { Scena } from '../../sdk/scena.js';
 
 // Markdown renderer. No external deps. Supports:
 //   - Headings (# to ######), paragraphs, soft breaks, thematic breaks (---)
@@ -76,10 +78,14 @@ export function Markdown({ text = '', style, className, image, block }: Markdown
   const order: string[] = [];
   const ctx: Ctx = { notes, order, image, block };
   const body = blocks.map((b, i) => renderBlock(b, i, ctx));
+  const scena = useOptionalScena();
+  const follow = (event: MouseEvent<HTMLDivElement>): void => followWebLink(scena, event);
   return (
     <div
       className={['oo-markdown', className].filter(Boolean).join(' ')}
       style={style}
+      onClick={follow}
+      onAuxClick={follow}
     >
       {body}
       {order.length === 0 ? null : (
@@ -91,6 +97,22 @@ export function Markdown({ text = '', style, className, image, block }: Markdown
       )}
     </div>
   );
+}
+
+/**
+ * Sends a click on a web link to `scena.links.open`, so the app's gate runs
+ * before it opens. A plain click and a middle click both leave the page.
+ * Outside a provider, or once something prevented the click, the browser
+ * follows the link as it would.
+ */
+function followWebLink(scena: Scena | null, event: MouseEvent<HTMLElement>): void {
+  if (scena === null || event.defaultPrevented) return;
+  if (event.type === 'click' ? event.button !== 0 : event.button !== 1) return;
+  const target = event.target as Element | null;
+  const anchor = typeof target?.closest === 'function' ? target.closest('a[data-kind="web"]') : null;
+  if (anchor === null) return;
+  event.preventDefault();
+  void scena.links.open((anchor as HTMLAnchorElement).href);
 }
 
 type Align = 'left' | 'center' | 'right' | null;

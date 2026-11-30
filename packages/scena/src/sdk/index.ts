@@ -3,6 +3,7 @@ export * from './component-graph.js';
 export * from './when.js';
 export * from './reactive-store.js';
 export * from './scope-backend.js';
+export * from './links.js';
 export * from './query.js';
 export * from './label.js';
 export * from './binding-resolver.js';
