@@ -3,6 +3,7 @@ import { useWriteBack } from '../../react/mount-context.js';
 import { weightStyle } from '../_utils.js';
 import { Checks, type CheckRuleResolved } from './Checks.js';
 import { ControlLabel, ControlHint, ControlError } from './_field-parts.js';
+import { NAMED_GLYPH } from '../display/Icon.js';
 
 export type InputType = React.HTMLInputTypeAttribute;
 // a2ui v0.10: required `label`. variant ∈ longText/number/shortText/obscured
@@ -113,6 +114,7 @@ export function TextField({
             max={type === 'number' ? max : undefined}
           />
         )}
+        {readOnly === true ? <span className="oo-control__lock" aria-hidden="true">{NAMED_GLYPH.lock}</span> : null}
       </div>
       <ControlError text={error} />
       <Checks checks={checks} />
