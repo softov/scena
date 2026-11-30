@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { useOptionalScena } from '../../react/ScenaProvider.js';
 import { weightStyle } from '../_utils.js';
 
 export type LinkKind = 'tel' | 'email' | 'web';
@@ -41,6 +42,14 @@ export function Link({ href, label, children, external, disabled, onClick, weigh
   const resolved = href ? resolveLinkHref(href) : null;
   const content = children ?? label ?? href ?? '';
   const isExternal = external ?? resolved?.kind === 'web';
+  const scena = useOptionalScena();
+  // An outside link opens through `scena.links.open`, so the app's gate runs first.
+  const follow = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>): void => {
+    if (scena === null || !isExternal || e.defaultPrevented || resolved === null) return;
+    if (e.type === 'click' ? e.button !== 0 : e.button !== 1) return;
+    e.preventDefault();
+    void scena.links.open(resolved.href);
+  };
   return (
     <a
       className="oo-link"
@@ -56,6 +65,10 @@ export function Link({ href, label, children, external, disabled, onClick, weigh
           return;
         }
         onClick?.(e);
+        follow(e);
+      }}
+      onAuxClick={(e) => {
+        if (!disabled) follow(e);
       }}
     >
       {content}
