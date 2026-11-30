@@ -19,6 +19,7 @@ import type { SurfaceLayoutState,
 import type { SessionAPI, SessionStorage } from './session.js';
 import type { ManifestAPI } from './manifest.js';
 import type { EventBus } from './events.js';
+import type { LinksAPI } from './links.js';
 import type { WhenEngine, ContextValue } from './when.js';
 import type { ScopeBackendFactory } from './scope-backend.js';
 
@@ -43,6 +44,8 @@ export interface Scena extends Disposable {
 
   events: EventBus;
   when: WhenEngine;
+  // The links scena opens outside the page, and the app's gate before them.
+  links: LinksAPI;
 
   open: MountSurfaceRegistry['open'];
   // Resource-level open: resolve the kind's opener (opens metadata) and mount it.

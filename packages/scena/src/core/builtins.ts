@@ -167,10 +167,8 @@ const navigation = (scena: Scena): Disposable => {
     run: (_ctx: CommandContext, a) => {
       const url = toStr(arg(a, 'url'));
       if (!url) return;
-      if (typeof window !== 'undefined') {
-        const target = toStr(arg(a, 'target')) || '_blank';
-        window.open(url, target);
-      }
+      // Through the app's gate, which may ask first.
+      void scena.links.open(url, toStr(arg(a, 'target')) || '_blank');
     },
   });
 };

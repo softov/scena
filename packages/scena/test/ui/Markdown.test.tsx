@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Markdown, type MarkdownBlock } from '../../src/ui/display/Markdown.js';
+import { createScena } from '../../src/core/scena.js';
+import { ScenaProvider } from '../../src/react/ScenaProvider.js';
 
 const md = (text: string): HTMLElement => render(<Markdown text={text} />).container.firstElementChild as HTMLElement;
 
@@ -154,6 +156,36 @@ describe('Markdown', () => {
       const root = md(':::card\ntext\n:::');
       expect(root.querySelectorAll('p')).toHaveLength(1);
       expect(root.textContent).toBe(':::card\ntext\n:::'.replace(/\n/g, ''));
+    });
+  });
+
+  describe('a link and the app\'s gate', () => {
+    const gated = (text: string) => {
+      const scena = createScena();
+      const asked: string[] = [];
+      scena.links.setGate((url) => {
+        asked.push(url);
+        return false;
+      });
+      const root = render(<ScenaProvider scena={scena}><Markdown text={text} /></ScenaProvider>).container;
+      return { asked, link: root.querySelector('a') as HTMLAnchorElement };
+    };
+
+    it('sends a click on a web link to the gate, and the browser does not follow it', () => {
+      const { asked, link } = gated('See [the site](https://example.com/docs).');
+      expect(fireEvent.click(link)).toBe(false);
+      expect(asked).toEqual(['https://example.com/docs']);
+    });
+
+    it('sends a middle click to the gate too', () => {
+      const { asked, link } = gated('<https://example.com/mid>');
+      fireEvent(link, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+      expect(asked).toEqual(['https://example.com/mid']);
+    });
+
+    it('leaves a click alone outside a provider', () => {
+      const link = md('See [the site](https://example.com/docs).').querySelector('a') as HTMLAnchorElement;
+      expect(fireEvent.click(link)).toBe(true);
     });
   });
 });
