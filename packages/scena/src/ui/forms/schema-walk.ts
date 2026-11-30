@@ -32,6 +32,8 @@ export interface JsonSchemaField {
   minimum?: number;
   maximum?: number;
   default?: unknown;
+  /** The value is shown and cannot be changed; a read-only object or array locks every field in it. */
+  readOnly?: boolean;
   format?: string;
   items?: JsonSchemaField | JsonSchemaField[];
   properties?: Record<string, JsonSchemaField>;

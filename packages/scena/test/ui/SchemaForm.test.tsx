@@ -647,4 +647,70 @@ describe('SchemaForm', () => {
       expect(screen.getByRole('button', { name: 'Remove A' })).toBeTruthy();
     });
   });
+
+  describe('read-only', () => {
+    it('shows a read-only string with a lock, and takes no change', () => {
+      const changes: unknown[] = [];
+      const { container } = render(
+        <SchemaForm schema={{ type: 'object', properties: { root: { type: 'string', title: 'Root', readOnly: true } } }} value={{ root: '~/.bots' }} onChange={(next) => changes.push(next)} />,
+      );
+      const input = screen.getByDisplayValue('~/.bots');
+      expect(input.hasAttribute('readonly')).toBe(true);
+      expect(container.querySelector('.oo-control__lock')).not.toBeNull();
+      fireEvent.change(input, { target: { value: '/elsewhere' } });
+      expect(changes).toEqual([]);
+    });
+
+    it('disables a read-only boolean and a read-only enum', () => {
+      render(
+        <SchemaForm
+          schema={{ type: 'object', properties: { on: { type: 'boolean', title: 'On', readOnly: true }, mode: { type: 'string', title: 'Mode', enum: ['a', 'b'], readOnly: true } } }}
+          value={{ on: true, mode: 'a' }}
+          onChange={() => {}}
+        />,
+      );
+      expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).disabled).toBe(true);
+      expect((screen.getByRole('combobox') as HTMLSelectElement).disabled).toBe(true);
+    });
+
+    it('locks every field of a read-only object, and a read-only array has no add or remove', () => {
+      const { container } = render(
+        <SchemaForm
+          schema={{
+            type: 'object',
+            properties: {
+              options: { type: 'object', title: 'Options', readOnly: true, properties: { root: { type: 'string', title: 'Root' } } },
+              paths: { type: 'array', title: 'Paths', readOnly: true, items: { type: 'string' } },
+            },
+          }}
+          value={{ options: { root: '~/.bots' }, paths: ['~/work'] }}
+          onChange={() => {}}
+        />,
+      );
+      expect(screen.getByDisplayValue('~/.bots').hasAttribute('readonly')).toBe(true);
+      expect(screen.getByDisplayValue('~/work').hasAttribute('readonly')).toBe(true);
+      expect(container.querySelector('.oo-schema-form__array-add')).toBeNull();
+      expect(container.querySelector('.oo-schema-form__array-remove')).toBeNull();
+    });
+
+    it('locks every field of a form that is read-only', () => {
+      render(
+        <SchemaForm readOnly schema={{ type: 'object', properties: { name: { type: 'string', title: 'Name' }, on: { type: 'boolean', title: 'On' } } }} value={{ name: 'Pip', on: false }} onChange={() => {}} />,
+      );
+      expect(screen.getByDisplayValue('Pip').hasAttribute('readonly')).toBe(true);
+      expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it('keeps a field without readOnly editable', () => {
+      const changes: unknown[] = [];
+      const { container } = render(
+        <SchemaForm schema={{ type: 'object', properties: { name: { type: 'string', title: 'Name' } } }} value={{ name: 'Pip' }} onChange={(next) => changes.push(next)} />,
+      );
+      const input = screen.getByDisplayValue('Pip');
+      expect(input.hasAttribute('readonly')).toBe(false);
+      expect(container.querySelector('.oo-control__lock')).toBeNull();
+      fireEvent.change(input, { target: { value: 'Pop' } });
+      expect(changes).toEqual([{ name: 'Pop' }]);
+    });
+  });
 });
