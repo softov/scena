@@ -11,7 +11,8 @@ import type { LayoutProps } from '../../sdk/layout.js';
 import { useScena } from '../../react/ScenaProvider.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
 import { StackHeader } from './StackHeader.js';
-import { MountTitle } from './MountTitle.js';
+import { hidePaneRow, orderedPanes, paneTicks } from './pane-ticks.js';
+import { MountTitle, resolveMountTitle } from './MountTitle.js';
 import { NAMED_GLYPH } from '../display/Icon.js';
 import { Divisor } from '../display/Divisor.js';
 import { useI18n } from '../../react/hooks/useI18n.js';
@@ -40,22 +41,17 @@ export function StackLayout({
 }: LayoutProps) {
   const { t } = useI18n();
   const scena = useScena();
-  // Merge persisted order with new mounts so a freshly opened section shows up
-  // even if state.split.order was captured before it existed.
-  const persistedOrder = state.split?.order ?? [];
-  const orderSet = new Set(persistedOrder);
-  const orderedKnown = persistedOrder
-    .map((k) => mounts.find((m) => m.key === k))
-    .filter((m): m is (typeof mounts)[number] => Boolean(m));
-  const newMounts = mounts.filter((m) => !orderSet.has(m.key));
   // `allOrdered` is every mount in display order. `orderedMounts` is what
   // we actually render after applying the user's hide toggles (state.stack.hidden).
-  // The `[...]` menu in the container strip operates on `allOrdered` so a
-  // hidden mount remains togglable.
-  const allOrdered = [...orderedKnown, ...newMounts];
+  // The menus tick `allOrdered`, so a hidden mount remains togglable.
+  const allOrdered = orderedPanes(mounts, state.split?.order);
   const hidden = new Set(state.stack?.hidden ?? []);
   const orderedMounts = allOrdered.filter((m) => !hidden.has(m.key));
   const container = state.stack?.container;
+
+  function setHidden(next: Set<string>): void {
+    setState({ stack: { ...state.stack, hidden: [...next] } });
+  }
 
   const collapsed = new Set(state.split?.collapsed ?? []);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
@@ -134,9 +130,9 @@ export function StackLayout({
   }
 
   // ----- Context menu state -----
-  // Per-section right-click → `tab:context`; container background right-click
-  // → `surface:context`. Each section is a single mount so the per-section
-  // [...] button is omitted (would duplicate the right-click items).
+  // A pane header right-click opens the pane's menu: "Hide '<pane>'", the
+  // pane ticks, then `pane:context`. A pane is not a tab, so no tab command
+  // shows. The background right-click opens the ticks, then `surface:context`.
   const [sectionMenu, setSectionMenu] = useState<{ x: number; y: number; key: string; idx: number } | null>(null);
   const [bgMenu, setBgMenu] = useState<{ x: number; y: number } | null>(null);
 
@@ -149,8 +145,17 @@ export function StackLayout({
     e.stopPropagation();
     setSectionMenu({ x: e.clientX, y: e.clientY, key, idx });
   }
+  // A pane body's right-click that nothing inside took opens the pane menu,
+  // so its empty area has one too. A text field keeps the browser's menu.
+  function onBodyContextMenu(e: ReactMouseEvent<HTMLDivElement>, key: string, idx: number): void {
+    if (e.defaultPrevented) return;
+    if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
+    onSectionContextMenu(e, key, idx);
+  }
+  // The stack itself, or its title strip, as VS Code's container title does.
   function onBgContextMenu(e: ReactMouseEvent<HTMLDivElement>): void {
-    if (e.target !== e.currentTarget) return;
+    const onStrip = e.target instanceof Element && e.target.closest('.oo-stack-container-header') !== null;
+    if (e.target !== e.currentTarget && !onStrip) return;
     e.preventDefault();
     setBgMenu({ x: e.clientX, y: e.clientY });
   }
@@ -165,6 +170,12 @@ export function StackLayout({
     '$/group/canClose': false,
     '$/group/canMaximize': false,
   };
+
+  // A lone view draws under the strip with no header of its own, as in VS Code;
+  // its buttons sit on the strip.
+  const lone = orderedMounts.length === 1 ? orderedMounts[0] : undefined;
+
+  const paneMenuMount = sectionMenu ? allOrdered.find((m) => m.key === sectionMenu.key) : undefined;
 
   const containerStyle: CSSProperties = {
     display: 'flex',
@@ -183,16 +194,18 @@ export function StackLayout({
       onContextMenu={onBgContextMenu}
     >
       <StackHeader
-        title={container?.title ?? 'Details'}
+        title={container?.title ?? (orderedMounts[0] ? resolveMountTitle(scena, orderedMounts[0]) : '')}
         icon={container?.icon}
         color={container?.color}
+        actions={lone ? (lone.props?.actions ?? scena.components.get(lone.component.component)?.props?.actions ?? []) : []}
         mounts={mounts}
         state={state}
         setState={setState}
       />
 
       {orderedMounts.map((mount, idx) => {
-        const isCollapsed = collapsed.has(mount.key);
+        // A lone view has no header to unfold it, so it never shows folded.
+        const isCollapsed = !lone && collapsed.has(mount.key);
         // Per-field merge: mount.props ?? component.props ?? key.
         const compProps = scena.components.get(mount.component.component)?.props;
         const color = mount.props?.color ?? compProps?.color;
@@ -201,7 +214,7 @@ export function StackLayout({
         // A divider only between two open panes; the line under a folded one stays a border.
         const below = orderedMounts[idx + 1];
         const divided = !isCollapsed && below !== undefined && !collapsed.has(below.key);
-        const fits = !sized && !isCollapsed && mount.policy.fitContent === true;
+        const fits = !lone && !sized && !isCollapsed && mount.policy.fitContent === true;
         return (
           <Fragment key={mount.key}>
             <div
@@ -214,13 +227,14 @@ export function StackLayout({
               data-drag-over={dragOverIdx === idx}
               data-color={color}
               style={{
-                ...paneFlex(mount, isCollapsed),
+                ...(lone ? { flex: '1 1 0px' } : paneFlex(mount, isCollapsed)),
                 minHeight: 0,
                 display: 'flex',
                 flexDirection: 'column',
                 borderBottom: divided ? undefined : '1px solid var(--oo-color-border)',
               }}
             >
+              {lone ? null : (
               <div
                 className="oo-stack-header"
                 draggable
@@ -281,11 +295,25 @@ export function StackLayout({
                   )}
                 </span>
               </div>
+              )}
               {!isCollapsed ? (
                 // A pane sized to its content grows with it; the others fill their share.
-                <div style={{ flex: fits ? '1 1 auto' : 1, overflow: 'auto', minHeight: 0 }}>
+                <div
+                  style={{ flex: fits ? '1 1 auto' : 1, overflow: 'auto', minHeight: 0 }}
+                  onContextMenu={(e) => onBodyContextMenu(e, mount.key, idx)}
+                >
                   {renderMount(mount) as ReactNode}
                 </div>
+              ) : null}
+              {!isCollapsed && mount.policy.endSpace === true ? (
+                // Under the body, not in it: a view that scrolls itself fills its
+                // body, and a strip inside would make the body scroll as well.
+                <div
+                  className="oo-stack-section__end"
+                  aria-hidden
+                  style={{ flex: '0 0 var(--oo-spacing-lg)' }}
+                  onContextMenu={(e) => onSectionContextMenu(e, mount.key, idx)}
+                />
               ) : null}
             </div>
             {divided ? (
@@ -301,19 +329,25 @@ export function StackLayout({
         );
       })}
 
-      {sectionMenu ? (
+      {sectionMenu && paneMenuMount ? (
         <ContextMenu
           x={sectionMenu.x}
           y={sectionMenu.y}
           onClose={() => setSectionMenu(null)}
-          spec={{ query: { slot: 'tab:context' }, footerHints: true }}
+          spec={{
+            query: { slot: 'pane:context' },
+            extraItems: [
+              hidePaneRow(scena, paneMenuMount, hidden, setHidden, orderedMounts.length),
+              ...paneTicks(scena, allOrdered, hidden, setHidden),
+            ],
+            groupLabels: false,
+            footerHints: true,
+          }}
           context={{
-            ...baseContext,
-            '$/tab/key': sectionMenu.key,
-            '$/tab/index': sectionMenu.idx,
-            '$/tab/isActive': true,
-            '$/tab/isPinned': false,
-            '$/group/tabCount': mounts.length,
+            '$/surface/name': surface,
+            '$/surface/layoutId': 'stack',
+            '$/pane/key': sectionMenu.key,
+            '$/pane/index': sectionMenu.idx,
           }}
         />
       ) : null}
@@ -323,7 +357,12 @@ export function StackLayout({
           x={bgMenu.x}
           y={bgMenu.y}
           onClose={() => setBgMenu(null)}
-          spec={{ query: { slot: 'surface:context' }, footerHints: true }}
+          spec={{
+            query: { slot: 'surface:context' },
+            extraItems: paneTicks(scena, allOrdered, hidden, setHidden),
+            groupLabels: false,
+            footerHints: true,
+          }}
           context={baseContext}
         />
       ) : null}

@@ -1,6 +1,6 @@
 ---
 title: The rail ticks its items
-status: todo
+status: done
 depends: []
 layer: "scena ui/layout, sdk"
 refs:

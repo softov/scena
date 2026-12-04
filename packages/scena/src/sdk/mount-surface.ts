@@ -62,6 +62,10 @@ export interface MountPolicy {
   // instead of an equal share (an Open Editors list with one row). A divider
   // drag gives it a size of its own like any pane.
   fitContent?: boolean;
+  // true: a stack pane ends with an empty strip under its body, so a full list
+  // still leaves room to right-click for the pane's menu. Unset, it has none:
+  // a view that fills its body and scrolls itself must not lose that height.
+  endSpace?: boolean;
 }
 
 // Display metadata for a mount — used by layouts (TabLayout, TabPanelLayout,
@@ -189,6 +193,12 @@ export interface MountSurfaceRegistry {
   // own surfaces, so a hardcoded list skips whatever it predates.
   listSurfaces(): SurfaceName[];
   move(opts: { key: string; toSurface: SurfaceName; fromSurface?: SurfaceName }): void;
+  // Moves a mount as `move` does, and keeps the move of a declared mount in the
+  // layout's `placed`, so it holds after a reload. A place on the declared
+  // surface removes the kept move. `move` keeps nothing.
+  place(key: string, surface: SurfaceName): void;
+  // The surface a declared mount's code names; undefined for an opened mount.
+  homeOf(key: string): SurfaceName | undefined;
   /*
    * What a surface shows while it holds no mount: an app's start page in
    * `main`, as an editor's watermark. The surface's layout renders it where

@@ -51,6 +51,17 @@ export const createScena: CreateScena = (
     surfaceDefaults: opts.surfaceDefaults,
     storage: opts.layoutStorage,
   });
+  // A placed mount follows the layout, which loads after the first mounts; a
+  // place writes back into it, so it is saved with the rest of the layout.
+  surfaces.setPlaced(layout.get().placed);
+  layout.subscribe((next) => surfaces.setPlaced(next.placed));
+  surfaces.onPlace((key, surface) => {
+    const current = layout.get();
+    const next = { ...(current.placed ?? {}) };
+    if (surface === undefined) delete next[key];
+    else next[key] = surface;
+    layout.set({ ...current, placed: next });
+  });
 
   const scenaRef: { current: Scena | null } = { current: null };
   const keybindings = createKeybindingRegistry({ events, when });
