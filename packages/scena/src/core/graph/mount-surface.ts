@@ -39,9 +39,21 @@ const MISSING_NODE: ComponentNode = {
   reason: 'unbound',
 };
 
-export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry {
+// The registry with what only `createScena` calls: it joins `placed` to the layout.
+export interface MountSurfaceInternals {
+  // The layout's `placed`, each time the layout loads or changes.
+  setPlaced(placed: Record<string, SurfaceName> | undefined): void;
+  // Called by `place` for a declared mount: its new surface, or undefined when home.
+  onPlace(listener: (key: string, surface: SurfaceName | undefined) => void): void;
+}
+
+export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & MountSurfaceInternals {
   const { events, when, store, components } = deps;
   const mountsByKey = new Map<string, InternalMount>();
+  // Where a person placed a declared mount, from the layout. Only a change of
+  // an entry moves a mount, so a tab dragged with `move` stays where it went.
+  let placed: Record<string, SurfaceName> = {};
+  let placeListener: ((key: string, surface: SurfaceName | undefined) => void) | null = null;
   const visibleByKey = new Set<string>();
   // Per mount, what closing it now would lose. Cleared when it closes.
   const guardsByKey = new Map<string, Set<() => string | null>>();
@@ -96,7 +108,7 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry {
   function mount(decl: MountDeclaration): Disposable {
     const internal: InternalMount = {
       key: decl.key,
-      surface: decl.surface,
+      surface: placed[decl.key] ?? decl.surface,
       component: resolveTarget(decl.resource),
       props: decl.props,
       policy: decl.policy ?? {},
@@ -340,6 +352,34 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry {
     }
   }
 
+  function place(key: string, surface: SurfaceName): void {
+    const m = mountsByKey.get(key);
+    if (!m) return;
+    move({ key, toSurface: surface });
+    if (m.decl === undefined) return;
+    const kept = surface === m.decl.surface ? undefined : surface;
+    const next = { ...placed };
+    if (kept === undefined) delete next[key];
+    else next[key] = kept;
+    placed = next;
+    placeListener?.(key, kept);
+  }
+
+  function homeOf(key: string): SurfaceName | undefined {
+    return mountsByKey.get(key)?.decl?.surface;
+  }
+
+  function setPlaced(next: Record<string, SurfaceName> | undefined): void {
+    const before = placed;
+    placed = { ...(next ?? {}) };
+    for (const key of new Set([...Object.keys(before), ...Object.keys(placed)])) {
+      if (before[key] === placed[key]) continue;
+      const m = mountsByKey.get(key);
+      if (m?.decl === undefined) continue;
+      move({ key, toSurface: placed[key] ?? m.decl.surface });
+    }
+  }
+
   function setEmpty(surface: SurfaceName, node: ComponentNode): Disposable {
     const held = emptyBySurface.get(surface) ?? [];
     held.push(node);
@@ -372,6 +412,12 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry {
     listAt,
     listSurfaces,
     move,
+    place,
+    homeOf,
+    setPlaced,
+    onPlace: (listener) => {
+      placeListener = listener;
+    },
     setEmpty,
     emptyAt,
   };

@@ -6,7 +6,12 @@ import {
 import type { LayoutProps } from '../../sdk/layout.js';
 import { useScena } from '../../react/ScenaProvider.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
-import { resolveMountTitle } from './MountTitle.js';
+import { orderedPanes, paneTicks } from './pane-ticks.js';
+import { HeaderAction } from './HeaderAction.js';
+import type { MountAction } from '../../sdk/mount-surface.js';
+import type { BindingPath } from '../../sdk/component-graph.js';
+import { resolveLabel } from '../../sdk/label.js';
+import { translate } from '../../core/i18n/registry.js';
 import { NAMED_GLYPH } from '../display/Icon.js';
 import { useI18n } from '../../react/hooks/useI18n.js';
 
@@ -14,6 +19,8 @@ interface LayoutHeaderProps extends Pick<LayoutProps, 'mounts' | 'state' | 'setS
   title: string;
   icon?: ReactNode;
   color?: string;
+  // The buttons of a lone view, whose header the strip takes the place of.
+  actions?: MountAction[];
   // onClose: () => void;
   // onReorder: (fromIndex: number, toIndex: number) => void;
 }
@@ -26,6 +33,7 @@ export function StackHeader({
   title,
   icon,
   color,
+  actions = [],
   // renderMount,
   // onClose,
   // onReorder,
@@ -33,32 +41,14 @@ export function StackHeader({
   const { t } = useI18n();
 
   const scena = useScena();
-  // Merge persisted order with new mounts so a freshly opened section shows up
-  // even if state.split.order was captured before it existed.
-  const persistedOrder = state.split?.order ?? [];
-  const orderSet = new Set(persistedOrder);
-  const orderedKnown = persistedOrder
-    .map((k) => mounts.find((m) => m.key === k))
-    .filter((m): m is (typeof mounts)[number] => Boolean(m));
-  const newMounts = mounts.filter((m) => !orderSet.has(m.key));
-  // `allOrdered` is every mount in display order. `orderedMounts` is what
-  // we actually render after applying the user's hide toggles (state.stack.hidden).
-  // The `[...]` menu in the container strip operates on `allOrdered` so a
-  // hidden mount remains togglable.
-  const allOrdered = [...orderedKnown, ...newMounts];
+  // Every pane, hidden ones too, so a hidden pane stays togglable.
+  const allOrdered = orderedPanes(mounts, state.split?.order);
   const hidden = new Set(state.stack?.hidden ?? []);
   // Container [...] menu position. When non-null the overflow menu is open.
   const [overflowMenu, setOverflowMenu] = useState<{ x: number; y: number } | null>(null);
 
   function setHidden(next: Set<string>): void {
     setState({ stack: { ...state.stack, hidden: [...next] } });
-  }
-
-  function toggleHidden(key: string): void {
-    const next = new Set(hidden);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setHidden(next);
   }
 
   function openOverflowMenu(e: ReactMouseEvent<HTMLButtonElement>): void {
@@ -96,6 +86,15 @@ export function StackHeader({
           ) : null}
           <span className="oo-stack-container-header__title">{title}</span>
         </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+        {actions.map((a) => (
+          <HeaderAction
+            key={a.command}
+            action={a}
+            text={resolveLabel(a.label, { get: (p) => scena.store.get(p as BindingPath), translate })}
+            run={(command) => void scena.commands.execute(command)}
+          />
+        ))}
         <button
           type="button"
           className="oo-stack-container-header__overflow"
@@ -111,6 +110,7 @@ export function StackHeader({
             padding: '0 4px',
           }}
         >{NAMED_GLYPH.moreHoriz}</button>
+        </span>
       </div>
       {overflowMenu ? (
         <ContextMenu
@@ -119,21 +119,8 @@ export function StackHeader({
           onClose={() => setOverflowMenu(null)}
           spec={{
             footerHints: true,
-            items: allOrdered.map((m) => {
-              // Per-field merge with the component's registered default.
-              const cp = scena.components.get(m.component.component)?.props;
-              const visible = !hidden.has(m.key);
-              return {
-                title: resolveMountTitle(scena, m),
-                icon: m.props?.icon ?? cp?.icon,
-                color: m.props?.color ?? cp?.color,
-                active: visible,
-                onSelect: (h) => {
-                  toggleHidden(m.key);
-                  h.closeMenu();
-                },
-              };
-            }),
+            groupLabels: false,
+            items: paneTicks(scena, allOrdered, hidden, setHidden),
           }}
         />
       ) : null}
