@@ -77,10 +77,12 @@ export function TabLayout({
     .filter((m): m is (typeof mounts)[number] => Boolean(m));
   const newMounts = mounts.filter((m) => !orderSet.has(m.key));
   const orderedMounts = [...orderedKnown, ...newMounts];
+  // A shortcut runs a command and has no page: it is never the open entry.
+  const pages = orderedMounts.filter((m) => m.props?.command === undefined);
 
   const active =
-    orderedMounts.find((m) => m.key === state.activeContainerKey) ??
-    orderedMounts[orderedMounts.length - 1];
+    pages.find((m) => m.key === state.activeContainerKey) ??
+    pages[pages.length - 1];
 
   // Pinned tab keys — render a pin icon instead of × for these. Click on
   // the pin runs `tab.unpin` to flip the state back.
@@ -416,7 +418,8 @@ export function TabLayout({
   function barEntry(m: ResolvedMount, idx: number): BarEntry {
     const icon = m.props?.icon ?? scena.components.get(m.component.component)?.props?.icon;
     const title = resolveMountTitle(scena, m);
-    const closable = !pinned.has(m.key) && tabClosable(scena, m);
+    const command = m.props?.command;
+    const closable = command === undefined && !pinned.has(m.key) && tabClosable(scena, m);
     return {
       key: m.key,
       active: m === active,
@@ -425,7 +428,10 @@ export function TabLayout({
       // With no icon, its title's first letter stands in, so a column still shows it.
       content: icon ?? <span className="oo-bar__letter">{title.slice(0, 1).toUpperCase()}</span>,
       secondary: m.props?.group === 'secondary',
-      onClick: () => onActivate(m.key),
+      onClick: () => {
+        if (command === undefined) onActivate(m.key);
+        else void scena.commands.execute(command);
+      },
       ...(closable ? { onClose: () => onClose(m.key) } : {}),
       props: {
         draggable: true,
@@ -549,13 +555,13 @@ export function TabLayout({
         onDrop={onBodyDrop}
       >
         {bodyOver ? <DropPreview zone="center" /> : null}
-        {orderedMounts.length === 0 ? (
+        {pages.length === 0 ? (
           (renderEmpty?.() ?? null) as ReactNode
         ) : (
           // Keep every mount mounted (state/scroll survive tab switches) and
           // show only the active one. Conditionally rendering just the active
           // mount unmounts the others, losing their React state.
-          orderedMounts.map((m) => (
+          pages.map((m) => (
             <div
               key={m.key}
               className="oo-layout__mount"

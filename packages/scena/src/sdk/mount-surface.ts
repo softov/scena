@@ -92,6 +92,9 @@ export interface MountDisplay {
   // The group of a sidebar's bar the mount's entry sits in: `main` at the
   // start, the default, or `secondary` at the end.
   group?: 'main' | 'secondary';
+  // A shortcut on a sidebar's bar: its entry runs this command on a click,
+  // and it has no page, so it is never the open entry and has no close.
+  command?: string;
 }
 
 // A button in a section header - e.g. an explorer's "New" / "Refresh".
