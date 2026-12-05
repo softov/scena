@@ -1,6 +1,6 @@
 ---
 title: An item merges its container
-status: todo
+status: done
 depends: [task-01-the-rail-reorders-by-a-drag.md]
 layer: "scena ui/layout"
 refs:

@@ -8,6 +8,8 @@ import { useScena } from '../../react/ScenaProvider.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
 import { orderedPanes, paneTicks } from './pane-ticks.js';
 import { HeaderAction } from './HeaderAction.js';
+import { endArrangeDrag, startContainerDrag, startViewDrag, type ViewDragPayload } from '../../sdk/view-drag.js';
+import type { SurfaceName } from '../../sdk/mount-surface.js';
 import type { MountAction } from '../../sdk/mount-surface.js';
 import type { BindingPath } from '../../sdk/component-graph.js';
 import { resolveLabel } from '../../sdk/label.js';
@@ -21,6 +23,10 @@ interface LayoutHeaderProps extends Pick<LayoutProps, 'mounts' | 'state' | 'setS
   color?: string;
   // The buttons of a lone view, whose header the strip takes the place of.
   actions?: MountAction[];
+  // A lone view, which a drag of the strip moves, as its header would.
+  dragView?: ViewDragPayload | undefined;
+  // With two or more views, the container a drag of the strip moves.
+  dragContainer?: SurfaceName | undefined;
   // onClose: () => void;
   // onReorder: (fromIndex: number, toIndex: number) => void;
 }
@@ -34,6 +40,8 @@ export function StackHeader({
   icon,
   color,
   actions = [],
+  dragView,
+  dragContainer,
   // renderMount,
   // onClose,
   // onReorder,
@@ -63,6 +71,14 @@ export function StackHeader({
       <div
         className="oo-stack-container-header"
         data-color={color}
+        draggable={dragView !== undefined || dragContainer !== undefined}
+        onDragStart={(e) => {
+          if (dragView !== undefined) startViewDrag(e.dataTransfer, dragView);
+          else if (dragContainer !== undefined) startContainerDrag(e.dataTransfer, { surface: dragContainer });
+          else return;
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+        onDragEnd={endArrangeDrag}
         style={{
           flex: '0 0 auto',
           display: 'flex',

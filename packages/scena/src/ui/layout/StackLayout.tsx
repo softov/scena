@@ -11,7 +11,11 @@ import type { LayoutProps } from '../../sdk/layout.js';
 import { useScena } from '../../react/ScenaProvider.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
 import { StackHeader } from './StackHeader.js';
-import { hidePaneRow, orderedPanes, paneTicks } from './pane-ticks.js';
+import { hidePaneRow, orderedPanes, paneTicks, resetLocationRow } from './pane-ticks.js';
+import { DropPreview } from './TabPanelLayout.js';
+import { containerMayGo, containerOfTab, mayGo, mergeContainer, placeView, unhost } from './merge.js';
+import { currentTabDrag, endTabDrag } from '../../react/surface-drop.js';
+import { currentContainerDrag, currentRailItemDrag, currentViewDrag, endArrangeDrag, startViewDrag } from '../../sdk/view-drag.js';
 import { MountTitle, resolveMountTitle } from './MountTitle.js';
 import { NAMED_GLYPH } from '../display/Icon.js';
 import { Divisor } from '../display/Divisor.js';
@@ -106,12 +110,102 @@ export function StackLayout({
     });
   }
 
-  function onHeaderDragStart(e: ReactDragEvent<HTMLDivElement>, idx: number) {
+  function onHeaderDragStart(e: ReactDragEvent<HTMLDivElement>, idx: number, key: string) {
     e.dataTransfer.setData(DRAG_MIME, String(idx));
+    // Also a view, which another container or the activity bar takes.
+    startViewDrag(e.dataTransfer, { key, surface });
     e.dataTransfer.effectAllowed = 'move';
   }
+
+  // ----- A view or an activity item dropped on this container -----
+  // A view from another container moves here; an activity item merges its
+  // container into this one. Either lands between the views, where the
+  // pointer is: before the view whose top half it is over, after one whose
+  // bottom half. A view of this stack reorders by its header.
+  // `before` is the view the arrivals go before; null is the end.
+  const [arriveAt, setArriveAt] = useState<{ before: string | null } | null>(null);
+  function arriving(): 'view' | 'item' | 'tab-container' | 'tab-view' | null {
+    // A tab of the right sidebar or the panel: a container merges here, a
+    // declared view joins. A page, such as a session, is not a view.
+    const tab = currentTabDrag();
+    if (tab && tab.surface !== surface) {
+      const container = containerOfTab(tab.key);
+      if (container !== undefined) return container !== surface && containerMayGo(scena, container, surface) ? 'tab-container' : null;
+      return scena.surfaces.homeOf(tab.key) !== undefined && mayGo(scena, tab.key, surface) ? 'tab-view' : null;
+    }
+    const view = currentViewDrag();
+    if (view && view.surface !== surface) return mayGo(scena, view.key, surface) ? 'view' : null;
+    const item = currentRailItemDrag();
+    const from = item?.section ?? currentContainerDrag()?.surface;
+    if (from !== undefined && from !== surface) return containerMayGo(scena, from, surface) ? 'item' : null;
+    return null;
+  }
+  function landing(e: ReactDragEvent<HTMLDivElement>): { before: string | null } {
+    const target = e.target instanceof Element ? e.target : null;
+    const pane = target?.closest<HTMLElement>('[data-pane-key]');
+    if (!pane) {
+      // Over the title strip: first; anywhere else on the stack: last.
+      const onStrip = target?.closest('.oo-stack-container-header') != null;
+      return { before: onStrip ? (orderedMounts[0]?.key ?? null) : null };
+    }
+    const key = pane.dataset.paneKey ?? '';
+    const rect = pane.getBoundingClientRect();
+    if (e.clientY < rect.top + rect.height / 2) return { before: key };
+    const at = orderedMounts.findIndex((m) => m.key === key);
+    return { before: orderedMounts[at + 1]?.key ?? null };
+  }
+  function onArrangeDragOver(e: ReactDragEvent<HTMLDivElement>): void {
+    if (arriving() === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const at = landing(e);
+    if (arriveAt?.before !== at.before || arriveAt === null) setArriveAt(at);
+  }
+  function onArrangeDragLeave(e: ReactDragEvent<HTMLDivElement>): void {
+    const next = e.relatedTarget;
+    if (next instanceof Node && e.currentTarget.contains(next)) return;
+    setArriveAt(null);
+  }
+  function onArrangeDrop(e: ReactDragEvent<HTMLDivElement>): void {
+    const kind = arriving();
+    setArriveAt(null);
+    if (kind === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { before } = landing(e);
+    const view = currentViewDrag();
+    const item = currentRailItemDrag();
+    if (kind === 'view' && view) placeView(scena, view.key, surface, before);
+    const from = item?.section ?? currentContainerDrag()?.surface;
+    if (kind === 'item' && from !== undefined) mergeContainer(scena, from, surface, before);
+    const tab = currentTabDrag();
+    if (kind === 'tab-container' && tab) {
+      const container = containerOfTab(tab.key)!;
+      mergeContainer(scena, container, surface, before);
+      unhost(scena, container);
+    }
+    if (kind === 'tab-view' && tab) placeView(scena, tab.key, surface, before);
+    endArrangeDrag();
+    endTabDrag();
+  }
+  // Where arrivals would land, as a tab group shows a drop: the half of a view
+  // they go before or after, under a tinted overlay.
+  function arrivalZone(key: string, idx: number): 'top' | 'bottom' | null {
+    if (arriveAt === null) return null;
+    if (arriveAt.before === key) return 'top';
+    if (arriveAt.before === null && idx === orderedMounts.length - 1) return 'bottom';
+    if (orderedMounts[idx + 1]?.key === arriveAt.before && arriveAt.before !== null) return 'bottom';
+    return null;
+  }
+
+  // A header reorders only its own stack's views; a view from another stack
+  // passes on to the stack's own drop, which places it.
+  const fromHere = (): boolean => {
+    const view = currentViewDrag();
+    return view === null || view.surface === surface;
+  };
   function onHeaderDragOver(e: ReactDragEvent<HTMLDivElement>, idx: number) {
-    if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
+    if (!e.dataTransfer.types.includes(DRAG_MIME) || !fromHere()) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     setDragOverIdx(idx);
@@ -120,7 +214,7 @@ export function StackLayout({
     setDragOverIdx(null);
   }
   function onHeaderDrop(e: ReactDragEvent<HTMLDivElement>, toIdx: number) {
-    if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
+    if (!e.dataTransfer.types.includes(DRAG_MIME) || !fromHere()) return;
     e.preventDefault();
     const fromIdx = Number(e.dataTransfer.getData(DRAG_MIME));
     setDragOverIdx(null);
@@ -190,8 +284,13 @@ export function StackLayout({
     <div
       ref={containerRef}
       className="oo-layout oo-layout--stack"
+      data-drop={arriveAt === null ? undefined : 'into'}
       style={containerStyle}
       onContextMenu={onBgContextMenu}
+      onDragOver={onArrangeDragOver}
+      onDragLeave={onArrangeDragLeave}
+      // Before the content: a tree that takes its own drops must not swallow a view.
+      onDropCapture={onArrangeDrop}
     >
       <StackHeader
         title={container?.title ?? (orderedMounts[0] ? resolveMountTitle(scena, orderedMounts[0]) : '')}
@@ -201,6 +300,9 @@ export function StackLayout({
         mounts={mounts}
         state={state}
         setState={setState}
+        // A lone view has no header, so its container's strip drags it.
+        dragView={lone ? { key: lone.key, surface } : undefined}
+        dragContainer={lone ? undefined : surface}
       />
 
       {orderedMounts.map((mount, idx) => {
@@ -223,6 +325,7 @@ export function StackLayout({
                 else sectionRefs.current.delete(mount.key);
               }}
               className="oo-stack-section"
+              data-pane-key={mount.key}
               data-collapsed={isCollapsed}
               data-drag-over={dragOverIdx === idx}
               data-color={color}
@@ -232,13 +335,19 @@ export function StackLayout({
                 display: 'flex',
                 flexDirection: 'column',
                 borderBottom: divided ? undefined : '1px solid var(--oo-color-border)',
+                position: 'relative',
               }}
             >
+              {(() => {
+                const zone = arrivalZone(mount.key, idx);
+                return zone === null ? null : <DropPreview zone={zone} />;
+              })()}
               {lone ? null : (
               <div
                 className="oo-stack-header"
                 draggable
-                onDragStart={(e) => onHeaderDragStart(e, idx)}
+                onDragStart={(e) => onHeaderDragStart(e, idx, mount.key)}
+                onDragEnd={endArrangeDrag}
                 onDragOver={(e) => onHeaderDragOver(e, idx)}
                 onDragLeave={onHeaderDragLeave}
                 onDrop={(e) => onHeaderDrop(e, idx)}
@@ -338,6 +447,7 @@ export function StackLayout({
             query: { slot: 'pane:context' },
             extraItems: [
               hidePaneRow(scena, paneMenuMount, hidden, setHidden, orderedMounts.length),
+              ...resetLocationRow(scena, paneMenuMount),
               ...paneTicks(scena, allOrdered, hidden, setHidden),
             ],
             groupLabels: false,

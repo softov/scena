@@ -22,6 +22,7 @@ export * from './session.js';
 export * from './layout.js';
 export * from './tab-panel.js';
 export * from './tab-drag.js';
+export * from './view-drag.js';
 export * from './window-surface.js';
 export * from './shell.js';
 export * from './manifest.js';

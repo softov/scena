@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, fireEvent, cleanup } from '@testing-library/react';
+import { render, fireEvent, cleanup, createEvent } from '@testing-library/react';
 import { createScena } from '../../src/core/scena.js';
 import { ScenaProvider } from '../../src/react/ScenaProvider.js';
 import { RailLayout } from '../../src/ui/layout/RailLayout.js';
@@ -76,3 +76,100 @@ describe('RailLayout menu', () => {
     expect(again.setState).toHaveBeenCalledWith({ rail: { hidden: ['manage'] } });
   });
 });
+
+describe('RailLayout drags', () => {
+  const transfer = () => ({ setData: () => {}, getData: () => '', types: [] as string[], effectAllowed: '', dropEffect: '' });
+
+  function arrange(state: object = {}) {
+    const scena = createScena();
+    scena.surfaces.mount({ surface: 'ahp:sessions', key: 'sessions:explorer', resource: { component: 'X' } });
+    scena.surfaces.mount({ surface: 'ahp:folders', key: 'folders:explorer', resource: { component: 'X' } });
+    scena.surfaces.mount({ surface: 'ahp:agents', key: 'agents:explorer', resource: { component: 'X' } });
+    const setState = vi.fn();
+    const mounts = [
+      item('sessions', { section: 'ahp:sessions' }),
+      item('folders', { section: 'ahp:folders' }),
+      item('agents', { pos: 'bottom', section: 'ahp:agents' }),
+      { ...item('manage', { pos: 'bottom', hideable: false }), policy: { movable: false } },
+    ];
+    const view = () => (
+      <ScenaProvider scena={scena}>
+        <RailLayout
+          surface="activitybar"
+          mounts={mounts as never}
+          state={{ visible: true, ...state }}
+          setState={setState}
+          renderMount={(m) => <button type="button" data-key={m.key}>{m.key}</button>}
+          onActivate={() => {}}
+          onClose={() => {}}
+          onReorder={() => {}}
+        />
+      </ScenaProvider>
+    );
+    const rendered = render(view());
+    // Each item a 40px box, one under the other.
+    const boxes = () => Array.from(rendered.container.querySelectorAll<HTMLElement>('[data-rail-key]'));
+    boxes().forEach((box, i) => {
+      vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({ top: i * 40, height: 40, left: 0, width: 40, right: 40, bottom: i * 40 + 40, x: 0, y: i * 40, toJSON: () => ({}) });
+    });
+    const box = (key: string) => rendered.container.querySelector<HTMLElement>(`[data-rail-key="${key}"]`)!;
+    const drag = (from: string, to: string, y: number) => {
+      const data = transfer();
+      // Held: a merge takes the dragged item off the rail before its dragend.
+      const source = box(from);
+      fireEvent.dragStart(source, { dataTransfer: data });
+      // jsdom's drag events take no pointer place, so it is set on the event.
+      const at = (make: typeof createEvent.dragOver) => {
+        const event = make(box(to), { dataTransfer: data });
+        Object.defineProperty(event, 'clientY', { value: y });
+        Object.defineProperty(event, 'clientX', { value: 20 });
+        fireEvent(box(to), event);
+      };
+      at(createEvent.dragOver);
+      at(createEvent.drop);
+      fireEvent.dragEnd(source, { dataTransfer: data });
+    };
+    return { scena, setState, box, drag, rendered, rerender: () => rendered.rerender(view()) };
+  }
+
+  it('drops an item before another, and keeps the order', () => {
+    const { setState, drag } = arrange();
+    // folders is at 40..80; sessions at 0..40; the top third of sessions is "before".
+    drag('folders', 'sessions', 5);
+    expect(setState).toHaveBeenCalledWith({ rail: { order: ['folders', 'sessions', 'agents', 'manage'], top: [], bottom: [] } });
+  });
+
+  it('drops an item into the other group, and keeps its group', () => {
+    const { setState, drag } = arrange();
+    // agents is the third box, 80..120; dropped after sessions, in the top group.
+    drag('agents', 'sessions', 35);
+    expect(setState).toHaveBeenCalledWith({ rail: { order: ['sessions', 'agents', 'folders', 'manage'], top: ['agents'], bottom: [] } });
+  });
+
+  it('draws the kept order and groups', () => {
+    const { rendered } = arrange({ rail: { order: ['folders', 'sessions', 'agents', 'manage'], top: ['agents'] } });
+    const keys = (group: string) => Array.from(rendered.container.querySelectorAll<HTMLElement>(`${group} [data-rail-key]`)).map((el) => el.dataset.railKey);
+    expect(keys('.oo-rail__top')).toEqual(['folders', 'sessions', 'agents']);
+    expect(keys('.oo-rail__bottom')).toEqual(['manage']);
+  });
+
+  it('an item that does not move does not drag, and takes no drop after it', () => {
+    const { setState, box, drag } = arrange();
+    expect(box('manage').draggable).toBe(false);
+    // manage is the fourth box, 120..160; its bottom third is "after".
+    drag('agents', 'manage', 155);
+    expect(setState).not.toHaveBeenCalled();
+  });
+
+  it('merges a container when an item drops on the middle of another, and the emptied item leaves', () => {
+    const { scena, drag, rendered, rerender } = arrange();
+    // folders is 40..80; its middle third is 53..67.
+    drag('sessions', 'folders', 60);
+    expect(scena.surfaces.listAt('ahp:folders').map((m) => m.key).sort()).toEqual(['folders:explorer', 'sessions:explorer']);
+    // The stack draws in its order: its own view first, the merged one after.
+    expect(scena.layout.get().surfaces['ahp:folders']?.split?.order).toEqual(['folders:explorer', 'sessions:explorer']);
+    rerender();
+    expect(rendered.container.querySelector('[data-rail-key="sessions"]')).toBeNull();
+  });
+});
+

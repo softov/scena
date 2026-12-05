@@ -2,6 +2,7 @@ import { lazy } from 'react';
 import type { Scena } from '../../sdk/scena.js';
 import type { Disposable } from '../../sdk/disposable.js';
 import { combineDisposables } from '../../sdk/disposable.js';
+import { closedByPerson, reopenHosted } from './merge.js';
 
 // Layout components are React.lazy so registering them pulls no layout code at
 // boot — each surface render strategy (and the heavy SpatialLayout/Campus) only
@@ -24,7 +25,21 @@ const ContainersLayout = lazy(() => import('./ContainersLayout.js').then((m) => 
 // Surfaces fall back to a sensible default layout if no `appliesTo` match —
 // see SurfaceArea's `defaultLayoutFor()` for the mapping.
 export function registerBuiltinLayouts(scena: Scena): Disposable {
+  // A container a person moved to the right sidebar or the panel opens there
+  // again once the saved layout has loaded, and whenever it is missing.
+  reopenHosted(scena);
+  const hosted = scena.layout.subscribe(() => reopenHosted(scena));
+  // A view that mounts after the layout loaded lets its container's tab open.
+  const mounted = scena.events.on('scena:mount:opened', () => reopenHosted(scena));
+  // A container's tab that a person closes goes home rather than away.
+  const closed = scena.events.on('scena:mount:closed', (payload) => {
+    const { key, reason } = payload as { key: string; reason?: string };
+    closedByPerson(scena, key, reason);
+  });
   return combineDisposables(
+    hosted,
+    mounted,
+    closed,
     scena.layouts.register({ id: 'tab', title: 'Tabs', component: TabLayout, appliesTo: ['main', 'panel:bottom'] }),
     scena.layouts.register({ id: 'tab-panel', title: 'Tab Groups', component: TabPanelLayout, appliesTo: ['main', 'panel:bottom'] }),
     scena.layouts.register({ id: 'single', title: 'Single', component: SingleLayout, appliesTo: ['main', 'sidebar:left', 'sidebar:right', 'panel:bottom', 'detached'] }),

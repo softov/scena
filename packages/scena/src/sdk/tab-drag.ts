@@ -52,13 +52,16 @@ export function readTabDrag(from: TabDragReader): TabDragPayload | null {
 }
 
 // Whether a mount may go to `toSurface`. Its own surface is always fine: that
-// is a move inside one layout. Another surface is refused only by
-// `policy.movable: false`.
+// is a move inside one layout. Another surface is refused by `policy.movable:
+// false`, or by `policy.places` when it does not list the surface.
 export function canMoveTo(
   mount: { surface: SurfaceName; policy?: MountPolicy },
   toSurface: SurfaceName,
 ): boolean {
   if (mount.surface === toSurface) return true;
+  // A window holds tabs as `main` does, so it counts as `main`.
+  const place = toSurface.startsWith('window:') ? 'main' : toSurface;
+  if (mount.policy?.places !== undefined && !mount.policy.places.includes(place)) return false;
   return mount.policy?.movable !== false;
 }
 

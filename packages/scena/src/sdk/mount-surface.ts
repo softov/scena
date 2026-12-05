@@ -66,6 +66,9 @@ export interface MountPolicy {
   // still leaves room to right-click for the pane's menu. Unset, it has none:
   // a view that fills its body and scrolls itself must not lose that height.
   endSpace?: boolean;
+  // The surfaces that take this mount, by a drag or a move; unset takes any.
+  // A container's tab takes the places that host containers, never `main`.
+  places?: SurfaceName[];
 }
 
 // Display metadata for a mount — used by layouts (TabLayout, TabPanelLayout,

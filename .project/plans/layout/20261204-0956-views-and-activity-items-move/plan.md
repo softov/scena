@@ -1,7 +1,7 @@
 ---
 title: Views and activity items move by a drag
 domain: layout
-status: planned
+status: active
 priority: medium
 created: 2026-12-04
 revalidated: 2026-12-04
@@ -54,13 +54,18 @@ drag view header onto rail -> place view at homeOf(view) -> its container has a 
 | What | Source | Task |
 | --- | --- | --- |
 | An activity item drags into the other group; the rail keeps its order and its group | Softov, 2026-12-04: chose "Yes, across groups" | 01 |
-| A mount with `policy.movable: false` does not drag, and no item drops after it in its group, so ahpw's Manage stays last | (defaulted: Manage holds the layout menu and stays where it is) | 01 |
+| A mount with `policy.movable: false` does not drag, and no item drops after it in its group; ahpw's Manage drags | Softov, 2026-12-04: "manage does not drag but I wanted it to drag also" | 01 |
+| A drag that rests half a second on an activity item opens its container, through `sidebar.activate` | Softov, 2026-12-04: "while drag and mouse over. it opens the view" | 01 |
+| A dropped view or item lands between the container's views, where the pointer is, with a line there | Softov, 2026-12-04: "I can fit the dragging one onto the panel" | 02, 03 |
 | A drop on the middle of an item merges; a drop near its edge reorders | (defaulted: VS Code's drop on an icon and between icons) | 01, 02 |
 | A merge moves every view of the dragged item's container to the target container, after its own views | (defaulted: the target keeps its order, and the new views join at the end) | 02 |
 | An activity item whose container has no view leaves the bar; it comes back with a view | Softov, 2026-12-03: the brief's *Moves* | 02 |
 | A view dragged onto the activity bar goes back to `homeOf(view)`; the pane menu has "Reset location" while the view is away from home | Softov, 2026-12-04: chose "Drag to bar + menu row" | 03 |
 | A view header carries its own drag type, which a tab layout refuses | (defaulted: a view is not a tab; `main` refuses a view, as the brief says) | 03 |
 | "Move to" in a view's menu waits for the plan that moves containers to the right sidebar and the panel | (defaulted: it lists the places, which that plan adds) | - |
+| An activity item whose container a person emptied leaves the bar; an item whose section was never a container stays | (defaulted: an app whose sections are not containers keeps its items) | 02 |
+| A sidebar that showed an emptied container shows the container its views went to | (defaulted: the sidebar would show nothing) | 02 |
+| A lone view drags by its container's title strip | (defaulted: it has no header of its own) | 03 |
 
 ## Proposed architecture
 
@@ -74,9 +79,9 @@ drag view header onto rail -> place view at homeOf(view) -> its container has a 
 
 | Task | Status | Depends on |
 | --- | --- | --- |
-| [01 - The rail reorders by a drag](task-01-the-rail-reorders-by-a-drag.md) | todo | - |
-| [02 - An item merges its container](task-02-an-item-merges-its-container.md) | todo | 01 |
-| [03 - A view drags between containers](task-03-a-view-drags-between-containers.md) | todo | - |
+| [01 - The rail reorders by a drag](task-01-the-rail-reorders-by-a-drag.md) | done | - |
+| [02 - An item merges its container](task-02-an-item-merges-its-container.md) | done | 01 |
+| [03 - A view drags between containers](task-03-a-view-drags-between-containers.md) | done | - |
 
 ## Risks and tradeoffs
 
@@ -85,15 +90,15 @@ drag view header onto rail -> place view at homeOf(view) -> its container has a 
 
 ## Resume state
 
-- **Done so far:** nothing.
-- **Next action:** build [`layout/20261204-0956-a-container-is-a-surface`](../20261204-0956-a-container-is-a-surface/plan.md) first, then [task-01-the-rail-reorders-by-a-drag.md](task-01-the-rail-reorders-by-a-drag.md).
+- **Done so far:** the three tasks, 2026-12-04. `pnpm typecheck`, `pnpm test` and eslint pass.
+- **Next action:** Softov checks the hover open, the drop between views and Manage's drag in ahpw.
 - **Open questions:** none.
 - **Watch out for:** the rail's items are an app's components; the drag handlers sit on the rail's wrapper of each item, not in `ActivityBarItem`.
 
 ## Final verification checklist
 
-- [ ] `pnpm typecheck`, `pnpm test` and eslint pass.
-- [ ] In ahpw, Agents drags to the top group and stays there after F5; Manage stays last.
+- [x] `pnpm typecheck`, `pnpm test` and eslint pass.
+- [x] In ahpw, Agents drags to the top group and stays there after F5.
 - [ ] Sessions dropped on the Explorer item shows under the Explorer, and its item leaves the bar.
 - [ ] The Sessions header dropped on the activity bar brings Sessions back to its own container, with its item.
 - [ ] "Reset location" in the Sessions menu does the same.
