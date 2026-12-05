@@ -3,6 +3,7 @@ import type { PickerAction } from '../../sdk/host.js';
 import type { ResolvedMount } from '../../sdk/mount-surface.js';
 import { translate } from '../../core/i18n/registry.js';
 import { resolveMountTitle } from './MountTitle.js';
+import { placeView } from './merge.js';
 
 // The rows a stack's menus share: one tick per pane, and "Hide '<pane>'".
 // Each group gets its own key, so the menu draws a divider between the hide
@@ -75,4 +76,19 @@ export function hidePaneRow(
       h.closeMenu();
     },
   };
+}
+
+// "Reset location", while a person has moved the view away from the container
+// its code declared; it sends the view back. None for a view at home.
+export function resetLocationRow(scena: Scena, mount: ResolvedMount): PickerAction[] {
+  const home = scena.surfaces.homeOf(mount.key);
+  if (home === undefined || home === mount.surface) return [];
+  return [{
+    title: translate('layout/resetLocation', 'Reset location'),
+    group: HIDE_GROUP,
+    onSelect: (h) => {
+      placeView(scena, mount.key, home);
+      h.closeMenu();
+    },
+  }];
 }

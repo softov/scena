@@ -147,6 +147,97 @@
   color: var(--tab-color, inherit);
 }
 
+/* The strip's position and labels (TabLayout, `strip` in a surface's layout
+   state). At the bottom it turns its border to face the body; vertical, it is a
+   column on the surface's outer edge, as VS Code's activity bar. Without
+   labels a tab is its icon, its title in the tooltip; a tab with no icon keeps
+   its title. Its close shows on hover. */
+.tab-bar[data-position="bottom"] {
+  border-bottom: none;
+  border-top: 1px solid var(--oo-color-border);
+}
+.tab-bar[data-position="bottom"] .tab-bar__tab[data-active="true"] {
+  border-bottom: none;
+  border-top: 2px solid var(--oo-color-accent);
+  margin-bottom: 0;
+  margin-top: -1px;
+}
+.tab-bar[data-position="vertical"] {
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-bottom: none;
+  min-height: 0;
+  max-width: 50%;
+}
+.oo-layout--tab[data-strip="vertical"] > .tab-bar {
+  border-left: 1px solid var(--oo-color-border);
+}
+.tab-bar[data-position="vertical"] .tab-bar__strip {
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.tab-bar[data-position="vertical"] .tab-bar__tab {
+  border-right: none;
+  border-bottom: 1px solid var(--oo-color-border);
+  padding: 8px 10px;
+}
+.tab-bar[data-position="vertical"] .tab-bar__tab[data-active="true"] {
+  border-bottom: 1px solid var(--oo-color-border);
+  margin-bottom: 0;
+  box-shadow: inset 2px 0 0 var(--oo-color-accent);
+}
+.tab-bar[data-position="vertical"] .tab-bar__extras {
+  flex-direction: column;
+  padding: 6px 0;
+}
+.tab-bar[data-labels="false"] .tab-bar__tab:not([data-iconless]) .tab__label {
+  display: none;
+}
+.tab-bar[data-labels="false"] .tab-bar__tab {
+  justify-content: center;
+}
+.tab-bar[data-labels="false"] .tab-bar__tab .close {
+  display: none;
+}
+.tab-bar[data-labels="false"] .tab-bar__tab:hover .close {
+  display: inline;
+}
+
+/* The activity bar drawn as a tab strip, at the top or bottom of the left
+   sidebar (RailLayout inside ContainersLayout): each item is a tab, its icon
+   the activity item, which gives up its rail size, background and marker to
+   the tab; its badges sit beside the icon. */
+.oo-rail--tabs {
+  width: 100%;
+  flex-direction: row;
+}
+.oo-rail--tabs .tab-bar__tab {
+  gap: 6px;
+  align-items: center;
+}
+/* The mount's wrapper takes no box either. */
+.oo-rail--tabs .oo-mount {
+  display: contents;
+}
+.oo-layout--rail.oo-rail--tabs[data-orientation] .oo-activity-item,
+.oo-layout--rail.oo-rail--tabs[data-orientation] .oo-activity-item[data-active='true'] {
+  /* No box of its own: its icon and badges line up in the tab as a tab's own
+     icon does, whatever font each glyph comes from. A click on the icon still
+     reaches the button. */
+  display: contents;
+  color: inherit;
+  font-size: var(--oo-font-size-sm);
+}
+/* A badge in a tab sits beside the icon, sized to the tab's text. */
+.oo-rail--tabs .oo-activity-item__badge {
+  position: static;
+  min-width: 13px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 13px;
+}
+
 .tab-bar__extras {
   display: flex;
   flex: 0 0 auto;

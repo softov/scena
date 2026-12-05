@@ -768,6 +768,7 @@ export function TabTitle({
       data-drag-over={dragOverTab === idx ? 'true' : undefined}
       data-color={color}
       data-pinned={isPinned || undefined}
+      data-iconless={icon ? undefined : 'true'}
       draggable
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
@@ -794,7 +795,7 @@ export function TabTitle({
         >
           {NAMED_GLYPH.pin}
         </span>
-      ) : (
+      ) : m.policy.closable === false ? null : (
         <span
           className="close"
           onClick={(e) => {

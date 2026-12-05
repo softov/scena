@@ -1,6 +1,6 @@
 ---
 title: A view drags between containers
-status: todo
+status: done
 depends: []
 layer: "scena ui/layout"
 refs:

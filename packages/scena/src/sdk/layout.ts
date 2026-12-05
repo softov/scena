@@ -161,8 +161,26 @@ export interface SurfaceLayoutState {
   // RailLayout state. `hidden` is the set of mount keys a person unticked in
   // the activity bar's menu; the rail leaves them out. A mount whose root node
   // says `hideable: false` gets no tick and never hides.
+  // Where a host's strip sits and whether it shows titles, as VS Code's
+  // Activity Bar Position and "show labels". On a tab layout: `top` (the
+  // default), `bottom`, or `vertical` along the outer edge. On a host of
+  // containers, the left sidebar: `vertical` keeps the activity bar beside it;
+  // `top` and `bottom` draw the activity bar's items as a strip inside it.
+  strip?: {
+    position?: 'top' | 'bottom' | 'vertical';
+    labels?: boolean;
+  };
   rail?: {
+    // Whether each item shows its label beside its icon.
+    labels?: boolean;
     hidden?: string[];
+    // Every item key in the order a person left them by a drag. A key that is
+    // missing keeps its mount-order place.
+    order?: string[];
+    // The keys a person dragged into the top or the bottom group, against the
+    // group their `pos` names.
+    top?: string[];
+    bottom?: string[];
   };
 }
 
@@ -172,6 +190,9 @@ export interface ScenaLayout {
   // `surfaces.place`. A key leaves when its mount goes back to the surface its
   // code declared. Applied again whenever the layout loads or changes.
   placed?: Record<string, SurfaceName>;
+  // The place a person moved a container to, outside the left sidebar, by
+  // container: a tab of that place's strip draws it. Opened again on load.
+  hosted?: Record<string, SurfaceName>;
 }
 
 export type DeepPartial<T> = T extends object

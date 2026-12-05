@@ -20,6 +20,8 @@ import { useStore } from '../../react/hooks/useStore.js';
 import { FOCUSED_MOUNT_PATH } from '../../sdk/mount-surface.js';
 import type { BindingPath } from '../../sdk/component-graph.js';
 import { mountStyle } from './mount-style.js';
+import { useHostDrops } from './host-drops.js';
+import { containerOfTab, moveToRows } from './merge.js';
 
 // Tab strip + active mount. Tabs are draggable for reorder (HTML5 DnD).
 // Right-click on a tab opens slot `tab:context`. The [...] trailing button
@@ -34,6 +36,14 @@ import { mountStyle } from './mount-style.js';
 
 const DRAG_MIME = 'application/x-scena-tab-index';
 
+// The body's direction for each strip position. A vertical strip sits on the
+// surface's outer edge: the right sidebar's right, any other surface's left.
+const STRIP_DIRECTION: Record<'top' | 'bottom' | 'vertical', (surface: string) => CSSProperties['flexDirection']> = {
+  top: () => 'column',
+  bottom: () => 'column-reverse',
+  vertical: (surface) => (surface === 'sidebar:right' ? 'row-reverse' : 'row'),
+};
+
 export function TabLayout({
   surface,
   mounts,
@@ -46,6 +56,12 @@ export function TabLayout({
 }: LayoutProps) {
   const { t } = useI18n();
   const scena = useScena();
+  // A container, or a view, dragged here from the left sidebar.
+  const hostDrops = useHostDrops(surface);
+  // Where the strip sits and whether its tabs show titles.
+  const position = state.strip?.position ?? 'top';
+  // A vertical strip shows icons only: titles would break its column.
+  const labels = state.strip?.labels !== false && position !== 'vertical';
   const { window: ownerWin } = useOwnerDocument();
   const persistedOrder = state.split?.order ?? [];
   const orderSet = new Set(persistedOrder);
@@ -254,16 +270,35 @@ export function TabLayout({
   const tabMenuMount = tabMenu
     ? orderedMounts.find((m) => m.key === tabMenu.tabKey)
     : undefined;
+  const tabMenuContainer = tabMenuMount ? containerOfTab(tabMenuMount.key) : undefined;
   const tabMenuExtra = tabMenuMount
-    ? scena.mountMenus.collect('tab:context', tabMenuMount)
+    ? [
+      // A container's tab moves to the other places that take its views.
+      ...(tabMenuContainer === undefined ? [] : moveToRows(scena, tabMenuContainer)),
+      ...scena.mountMenus.collect('tab:context', tabMenuMount),
+    ]
     : undefined;
 
   return (
     <div
       className="oo-layout oo-layout--tab"
-      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+      data-strip={position}
+      style={{ display: 'flex', flexDirection: STRIP_DIRECTION[position](surface), height: '100%' }}
+      {...hostDrops.props}
     >
-      <div className="tab-bar">
+      <div
+        className="tab-bar"
+        data-position={position}
+        data-labels={labels ? undefined : 'false'}
+        // Anywhere on the bar but a tab, its buttons and [...] included, opens
+        // the strip's menu, as the [...] button does; a tab stops its own first.
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setGroupMenu({ x: e.clientX, y: e.clientY });
+        }}
+        data-drop={hostDrops.over ? 'into' : undefined}
+        style={hostDrops.over ? { boxShadow: 'inset 0 -2px 0 var(--oo-color-accent)' } : undefined}
+      >
         <div className="tab-bar__strip" ref={tabsRef}>
           {orderedMounts.map((m, idx) => {
             // Per-field merge: mount.props wins where defined; otherwise
@@ -336,7 +371,8 @@ export function TabLayout({
         </div>
       </div>
       <div
-        style={{ flex: 1, minHeight: 0, position: 'relative' }}
+        // minWidth: beside a vertical strip, a wide page must not push the strip out.
+        style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}
         onContextMenu={onBgContextMenu}
         // A drop area inside the page takes the drag and stops it: drop the
         // box as the drag reaches the area.
