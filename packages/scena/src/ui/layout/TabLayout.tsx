@@ -409,7 +409,7 @@ export function TabLayout({
           x={tabMenu.x}
           y={tabMenu.y}
           onClose={() => setTabMenu(null)}
-          spec={{ query: { slot: 'tab:context' }, extraItems: tabMenuExtra, footerHints: true }}
+          spec={{ query: { slot: 'tab:context' }, extraItems: tabMenuExtra, groupLabels: false, footerHints: true }}
           context={{
             ...baseContext,
             '$/tab/key': tabMenu.tabKey,
