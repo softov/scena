@@ -65,6 +65,32 @@ describe('a tab strip', () => {
   });
 });
 
+describe('a shortcut on a sidebar bar', () => {
+  it('runs its command on a click, is never the open entry, and has no close and no page', () => {
+    const scena = createScena();
+    const ran: string[] = [];
+    scena.commands.register({ id: 'test.new', title: 'New', run: () => { ran.push('new'); } });
+    const activated: string[] = [];
+    const mounts = [
+      { key: 'page', surface: 'sidebar:right', component: { component: 'X' }, props: { title: 'A session', icon: 'S' }, policy: {}, openedAt: 0 },
+      { key: 'shortcut:new', surface: 'sidebar:right', component: { component: 'X' }, props: { title: 'New session', icon: '+', command: 'test.new' }, policy: {}, openedAt: 1 },
+    ];
+    const { container } = render(
+      <ScenaProvider scena={scena}>
+        <TabLayout surface="sidebar:right" mounts={mounts as never} state={{ visible: true }} setState={noop} renderMount={(m) => <div data-page={m.key} />} onActivate={(key) => activated.push(key)} onClose={noop} onReorder={noop} />
+      </ScenaProvider>,
+    );
+    const entry = container.querySelector<HTMLElement>('.oo-bar__entry[data-key="shortcut:new"]')!;
+    expect(entry.dataset.active).toBe('false');
+    expect(container.querySelector<HTMLElement>('.oo-bar__entry[data-key="page"]')!.dataset.active).toBe('true');
+    expect(entry.querySelector('.oo-bar__close')).toBeNull();
+    expect(container.querySelector('[data-page="shortcut:new"]')).toBeNull();
+    fireEvent.click(entry);
+    expect(ran).toEqual(['new']);
+    expect(activated).toEqual([]);
+  });
+});
+
 describe('the left sidebar strip', () => {
   function setup(position: 'vertical' | 'top' | 'bottom') {
     const scena = createScena();

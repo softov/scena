@@ -44,6 +44,7 @@ This is the scena part of step 2 in the brief *Views and their containers move b
 | A right sidebar or panel tab on an activity item opens its container on rest, and merges on the item's middle third | Softov, 2026-12-05: "I cannot get it from activity bar right and drag inside a panel on sidebar left" | 04 |
 | An item's menu opens beside its bar entry, and a click in the menu does not click the item again | Softov, 2026-12-05: "menu for settings now opens 0/0", "open settings but menu kept open" | 04 |
 | A container of a view with no title or icon takes those of the container the view was declared in | Softov, 2026-12-05: "Automation ... lost the icon" | 04 |
+| A mount with `props.command` is a shortcut on a sidebar's bar: its entry runs the command, and it is never the open entry, with no close and no page | Softov, 2026-12-05: "I could not drag it to the right activity bar" | 05 |
 | A view dropped on the activity bar, whose own container is hosted elsewhere, becomes a container of its own in the left sidebar | (defaulted: its home is not the left sidebar) | 02 |
 
 ## Tasks
@@ -54,6 +55,7 @@ This is the scena part of step 2 in the brief *Views and their containers move b
 | [02 - A view names its default place](task-02-a-view-names-its-default-place.md) | done | - |
 | [03 - The right bar merges containers](task-03-the-right-bar-merges-containers.md) | done | 02 |
 | [04 - Fixes from the first check](task-04-fixes-from-the-first-check.md) | done | 03 |
+| [05 - A bar entry can be a shortcut](task-05-a-bar-entry-can-be-a-shortcut.md) | done | 03 |
 
 ## Resume state
 
