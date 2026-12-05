@@ -62,6 +62,17 @@ export interface MountPolicy {
   // instead of an equal share (an Open Editors list with one row). A divider
   // drag gives it a size of its own like any pane.
   fitContent?: boolean;
+  // true: a stack pane ends with an empty strip under its body, so a full list
+  // still leaves room to right-click for the pane's menu. Unset, it has none:
+  // a view that fills its body and scrolls itself must not lose that height.
+  endSpace?: boolean;
+  // The surfaces that take this mount, by a drag or a move; unset takes any.
+  // A container's tab takes the places that host containers, never `main`.
+  places?: SurfaceName[];
+  // A view declared in its own container, `view:<key>`: the place that hosts
+  // the container until a person moves it, such as `sidebar:right`. Read, never
+  // written: a person's move is kept in the layout's `hosted`.
+  defaultPlace?: SurfaceName;
 }
 
 // Display metadata for a mount — used by layouts (TabLayout, TabPanelLayout,
@@ -78,6 +89,12 @@ export interface MountDisplay {
   // Header actions for the section/tab header: `[icon Title] [actions…] [⋯]`.
   // Each runs a registered command. `when` is reserved (not yet evaluated).
   actions?: MountAction[];
+  // The group of a sidebar's bar the mount's entry sits in: `main` at the
+  // start, the default, or `secondary` at the end.
+  group?: 'main' | 'secondary';
+  // A shortcut on a sidebar's bar: its entry runs this command on a click,
+  // and it has no page, so it is never the open entry and has no close.
+  command?: string;
 }
 
 // A button in a section header - e.g. an explorer's "New" / "Refresh".
@@ -189,6 +206,12 @@ export interface MountSurfaceRegistry {
   // own surfaces, so a hardcoded list skips whatever it predates.
   listSurfaces(): SurfaceName[];
   move(opts: { key: string; toSurface: SurfaceName; fromSurface?: SurfaceName }): void;
+  // Moves a mount as `move` does, and keeps the move of a declared mount in the
+  // layout's `placed`, so it holds after a reload. A place on the declared
+  // surface removes the kept move. `move` keeps nothing.
+  place(key: string, surface: SurfaceName): void;
+  // The surface a declared mount's code names; undefined for an opened mount.
+  homeOf(key: string): SurfaceName | undefined;
   /*
    * What a surface shows while it holds no mount: an app's start page in
    * `main`, as an editor's watermark. The surface's layout renders it where

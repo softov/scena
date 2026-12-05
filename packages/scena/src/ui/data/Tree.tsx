@@ -157,6 +157,8 @@ export function Tree<T = unknown>({
   );
 
   const flat = useMemo(() => flatten(nodes, expanded), [nodes, expanded]);
+  // A list with no branch draws no twisty slot: it only aligns leaves with branches.
+  const flatList = nodes.every((n) => n.children === undefined);
 
   // Context-menu state per click.
   const [menu, setMenu] = useState<null | { x: number; y: number; node: TreeNode<T> }>(null);
@@ -333,7 +335,7 @@ export function Tree<T = unknown>({
                   >
                     ▸
                   </button>
-                ) : (
+                ) : flatList ? null : (
                   <span className="oo-tree__twisty oo-tree__twisty--leaf" />
                 )}
                 {renderItem ? (

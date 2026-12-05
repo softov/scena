@@ -183,6 +183,8 @@ export type {
 } from './control/index.js';
 export { Row, Column } from './layout/index.js';
 export { DropArea } from './layout/DropArea.js';
+// Where a container is hosted: the right sidebar, the panel, or undefined for the left sidebar.
+export { containerKey, hostOf } from './layout/merge.js';
 export type { DropAreaProps } from './layout/DropArea.js';
 export { Grid } from './layout/index.js';
 export type { GridProps } from './layout/index.js';
