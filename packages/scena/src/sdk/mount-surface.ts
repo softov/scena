@@ -85,6 +85,9 @@ export interface MountDisplay {
   // Header actions for the section/tab header: `[icon Title] [actions…] [⋯]`.
   // Each runs a registered command. `when` is reserved (not yet evaluated).
   actions?: MountAction[];
+  // The group of a sidebar's bar the mount's entry sits in: `main` at the
+  // start, the default, or `secondary` at the end.
+  group?: 'main' | 'secondary';
 }
 
 // A button in a section header - e.g. an explorer's "New" / "Refresh".

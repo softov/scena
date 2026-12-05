@@ -149,8 +149,8 @@ describe('RailLayout drags', () => {
   it('draws the kept order and groups', () => {
     const { rendered } = arrange({ rail: { order: ['folders', 'sessions', 'agents', 'manage'], top: ['agents'] } });
     const keys = (group: string) => Array.from(rendered.container.querySelectorAll<HTMLElement>(`${group} [data-rail-key]`)).map((el) => el.dataset.railKey);
-    expect(keys('.oo-rail__top')).toEqual(['folders', 'sessions', 'agents']);
-    expect(keys('.oo-rail__bottom')).toEqual(['manage']);
+    expect(keys('.oo-bar__group:not(.oo-bar__group--secondary)')).toEqual(['folders', 'sessions', 'agents']);
+    expect(keys('.oo-bar__group--secondary')).toEqual(['manage']);
   });
 
   it('an item that does not move does not drag, and takes no drop after it', () => {

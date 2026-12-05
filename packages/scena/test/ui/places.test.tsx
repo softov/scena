@@ -142,7 +142,7 @@ describe('the strip menus', () => {
         <TabLayout surface="sidebar:right" mounts={scena.surfaces.listAt('sidebar:right')} state={{ visible: true }} setState={noop} renderMount={() => null} onActivate={noop} onClose={noop} onReorder={noop} />
       </ScenaProvider>,
     );
-    fireEvent.contextMenu(container.querySelector('.tab-bar__strip')!);
+    fireEvent.contextMenu(container.querySelector('.oo-bar')!);
     const rows = Array.from(document.querySelectorAll('.oo-action-list__row')).map((row) => row.textContent ?? '');
     expect(rows.some((row) => row.includes('Hide right sidebar'))).toBe(true);
   });
@@ -155,7 +155,7 @@ describe('the strip menus', () => {
         <TabLayout surface="sidebar:right" mounts={scena.surfaces.listAt('sidebar:right')} state={{ visible: true }} setState={noop} renderMount={() => null} onActivate={noop} onClose={noop} onReorder={noop} />
       </ScenaProvider>,
     );
-    const tab = Array.from(container.querySelectorAll<HTMLElement>('.tab-bar__tab')).find((el) => el.textContent?.includes('Sessions'))!;
+    const tab = Array.from(container.querySelectorAll<HTMLElement>('.oo-bar__entry')).find((el) => el.textContent?.includes('Sessions'))!;
     fireEvent.contextMenu(tab);
     const rows = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.oo-action-list__row'));
     const titles = rows().map((row) => row.textContent ?? '');
