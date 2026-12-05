@@ -113,7 +113,7 @@ describe('a hosted container', () => {
         <TabLayout surface="sidebar:right" mounts={[tab]} state={{ visible: true }} setState={() => {}} renderMount={() => null} onActivate={() => {}} onClose={() => {}} onReorder={() => {}} />
       </ScenaProvider>,
     );
-    expect(container.querySelector('.tab-bar__tab .close')).not.toBeNull();
+    expect(container.querySelector('.oo-bar__entry .oo-bar__close')).not.toBeNull();
   });
 
   it('an activity item dropped on the panel moves its container there', () => {

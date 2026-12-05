@@ -6,6 +6,7 @@ import { ScenaProvider } from '../../src/react/ScenaProvider.js';
 import { SurfaceArea } from '../../src/react/SurfaceArea.js';
 import { TabLayout } from '../../src/ui/layout/TabLayout.js';
 import { RailLayout } from '../../src/ui/layout/RailLayout.js';
+import { RailAsTabs } from '../../src/ui/layout/rail-tabs.js';
 import { registerBuiltinLayouts } from '../../src/ui/layout/register.js';
 
 afterEach(cleanup);
@@ -22,27 +23,45 @@ describe('a tab strip', () => {
     </ScenaProvider>,
   ).container;
 
-  it('sits on top with titles by default', () => {
+  it('sits on top with titles by default, as the shared bar', () => {
     const container = draw(undefined);
     const root = container.querySelector<HTMLElement>('.oo-layout--tab')!;
     expect(root.style.flexDirection).toBe('column');
-    expect(container.querySelector('.tab-bar')?.getAttribute('data-position')).toBe('top');
-    expect(container.querySelector('.tab-bar')?.hasAttribute('data-labels')).toBe(false);
+    expect(container.querySelector('.oo-bar')?.getAttribute('data-orientation')).toBe('top');
+    expect(container.querySelector('.oo-bar')?.getAttribute('data-side')).toBe('right');
+    expect(container.querySelector('.oo-bar')?.hasAttribute('data-labels')).toBe(false);
   });
 
-  it('sits at the bottom, or vertical on the right sidebar outer edge', () => {
+  it('sits at the bottom, or vertical on the right sidebar outer edge, with no labels', () => {
     expect(draw({ position: 'bottom' }).querySelector<HTMLElement>('.oo-layout--tab')!.style.flexDirection).toBe('column-reverse');
     cleanup();
     const vertical = draw({ position: 'vertical' });
     expect(vertical.querySelector<HTMLElement>('.oo-layout--tab')!.style.flexDirection).toBe('row-reverse');
-    expect(vertical.querySelector('.tab-bar')?.getAttribute('data-position')).toBe('vertical');
+    expect(vertical.querySelector('.oo-bar')?.getAttribute('data-orientation')).toBe('vertical');
+    expect(vertical.querySelector('.oo-bar')?.getAttribute('data-labels')).toBe('false');
   });
 
-  it('without labels marks the strip, and a tab with no icon keeps its title', () => {
+  it('without labels marks the bar, and a tab with no icon shows its first letter', () => {
     const container = draw({ labels: false });
-    expect(container.querySelector('.tab-bar')?.getAttribute('data-labels')).toBe('false');
-    const iconless = Array.from(container.querySelectorAll<HTMLElement>('.tab-bar__tab')).map((tab) => tab.dataset.iconless);
-    expect(iconless).toEqual([undefined, 'true']);
+    expect(container.querySelector('.oo-bar')?.getAttribute('data-labels')).toBe('false');
+    const icons = Array.from(container.querySelectorAll<HTMLElement>('.oo-bar__entry .oo-bar__icon')).map((icon) => icon.textContent);
+    expect(icons).toEqual(['C', 'N']);
+  });
+
+  it('puts a mount whose group is secondary at the end', () => {
+    const scena = createScena();
+    const mounts = [
+      { key: 'view', surface: 'sidebar:right', component: { component: 'X' }, props: { title: 'Changes', icon: 'C', group: 'secondary' }, policy: {}, openedAt: 0 },
+      { key: 'page', surface: 'sidebar:right', component: { component: 'X' }, props: { title: 'A session', icon: 'S' }, policy: {}, openedAt: 1 },
+    ];
+    const { container } = render(
+      <ScenaProvider scena={scena}>
+        <TabLayout surface="sidebar:right" mounts={mounts as never} state={{ visible: true }} setState={noop} renderMount={() => null} onActivate={noop} onClose={noop} onReorder={noop} />
+      </ScenaProvider>,
+    );
+    const keys = (selector: string) => Array.from(container.querySelectorAll<HTMLElement>(`${selector} .oo-bar__entry`)).map((el) => el.dataset.key);
+    expect(keys('.oo-bar__group:not(.oo-bar__group--secondary)')).toEqual(['page']);
+    expect(keys('.oo-bar__group--secondary')).toEqual(['view']);
   });
 });
 
@@ -64,7 +83,7 @@ describe('the left sidebar strip', () => {
   it('draws the activity bar inside, at the top, as a horizontal strip in its flow', async () => {
     const container = setup('top');
     await waitFor(() => expect(container.querySelector('.oo-containers__bar .oo-layout--rail')).not.toBeNull(), { timeout: 5000 });
-    expect(container.querySelector('.oo-layout--rail')?.getAttribute('data-orientation')).toBe('horizontal');
+    expect(container.querySelector('.oo-layout--rail')?.getAttribute('data-orientation')).toBe('top');
     expect(container.querySelector<HTMLElement>('.oo-layout--containers')!.style.flexDirection).toBe('column');
   });
 
@@ -83,11 +102,11 @@ describe('the left sidebar strip', () => {
         <SurfaceArea surface="sidebar:left" layout="containers" />
       </ScenaProvider>,
     );
-    await waitFor(() => expect(container.querySelectorAll('.oo-rail--tabs .tab-bar__tab .oo-activity-item').length).toBe(2), { timeout: 5000 });
-    const tabs = Array.from(container.querySelectorAll<HTMLElement>('.oo-rail--tabs .tab-bar__tab'));
-    expect(tabs.map((tab) => tab.querySelector('.tab__label')?.textContent)).toEqual(['Sessions', 'Explorer']);
+    await waitFor(() => expect(container.querySelectorAll('.oo-bar .oo-bar__entry .oo-activity-item').length).toBe(2), { timeout: 5000 });
+    const tabs = Array.from(container.querySelectorAll<HTMLElement>('.oo-bar .oo-bar__entry'));
+    expect(tabs.map((tab) => tab.querySelector('.oo-bar__label')?.textContent)).toEqual(['Sessions', 'Explorer']);
     expect(tabs.map((tab) => tab.dataset.active)).toEqual(['true', 'false']);
-    fireEvent.click(tabs[1]!.querySelector('.tab__label')!);
+    fireEvent.click(tabs[1]!.querySelector('.oo-bar__label')!);
     expect(clicked).toEqual(['ahp:folders']);
   });
 
@@ -99,17 +118,20 @@ describe('the left sidebar strip', () => {
 });
 
 describe('rail labels', () => {
-  it('shows each item label beside its icon in a horizontal bar when asked, and never in a vertical rail', () => {
+  it('shows labels only as a strip inside the left sidebar, when asked; never as a column', () => {
     const mounts = [{ key: 'a', surface: 'activitybar', component: { component: 'X', label: 'Sessions' }, policy: {}, openedAt: 0 }];
-    const draw = (labels: boolean, presentation: 'bar' | 'docked') => render(
-      <ScenaProvider scena={createScena()}>
-        <RailLayout surface="activitybar" presentation={presentation} mounts={mounts as never} state={{ visible: true, rail: { labels } }} setState={noop} renderMount={() => <button type="button">S</button>} onActivate={noop} onClose={noop} onReorder={noop} />
-      </ScenaProvider>,
-    ).container;
-    expect(draw(true, 'bar').querySelector('.oo-rail__label')?.textContent).toBe('Sessions');
+    const draw = (labels: boolean, inside: boolean) => {
+      const rail = <RailLayout surface="activitybar" presentation={inside ? 'bar' : 'docked'} mounts={mounts as never} state={{ visible: true, rail: { labels } }} setState={noop} renderMount={() => <button type="button">S</button>} onActivate={noop} onClose={noop} onReorder={noop} />;
+      return render(
+        <ScenaProvider scena={createScena()}>
+          {inside ? <RailAsTabs.Provider value={{ position: 'top' }}>{rail}</RailAsTabs.Provider> : rail}
+        </ScenaProvider>,
+      ).container.querySelector('.oo-bar')!;
+    };
+    expect(draw(true, true).hasAttribute('data-labels')).toBe(false);
     cleanup();
-    expect(draw(false, 'bar').querySelector('.oo-rail__label')).toBeNull();
+    expect(draw(false, true).getAttribute('data-labels')).toBe('false');
     cleanup();
-    expect(draw(true, 'docked').querySelector('.oo-rail__label')).toBeNull();
+    expect(draw(true, false).getAttribute('data-labels')).toBe('false');
   });
 });

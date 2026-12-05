@@ -21,6 +21,9 @@ import { FOCUSED_MOUNT_PATH } from '../../sdk/mount-surface.js';
 import type { BindingPath } from '../../sdk/component-graph.js';
 import { mountStyle } from './mount-style.js';
 import { useHostDrops } from './host-drops.js';
+import { Bar, type BarEntry } from './Bar.js';
+import { resolveMountTitle, useMountTitle } from './MountTitle.js';
+import type { ResolvedMount } from '../../sdk/mount-surface.js';
 import { containerOfTab, moveToRows } from './merge.js';
 
 // Tab strip + active mount. Tabs are draggable for reorder (HTML5 DnD).
@@ -279,6 +282,66 @@ export function TabLayout({
     ]
     : undefined;
 
+  // A sidebar's strip is the bar both sidebars share; main and the panel keep theirs.
+  const asBar = surface.startsWith('sidebar:');
+  const stripButtons = (
+    <>
+          {titleEntries.map((cmd, i) => {
+            const label = typeof cmd.title === 'function' ? cmd.title() : cmd.title;
+            return (
+              <button
+                key={i}
+                onClick={() => scena.commands.execute(cmd.id)}
+                title={String(label)}
+              >
+                {cmd.icon ? `${cmd.icon} ` : ''}
+                {String(label)}
+              </button>
+            );
+          })}
+          {surfaceEntries.map((cmd) => {
+            const label = String(typeof cmd.title === 'function' ? cmd.title() : cmd.title);
+            return (
+              <button
+                key={cmd.id}
+                onClick={() => runStrip(cmd.id)}
+                title={label}
+                aria-label={label}
+              >
+                {cmd.icon ?? label}
+              </button>
+            );
+          })}
+    </>
+  );
+  function barEntry(m: ResolvedMount, idx: number): BarEntry {
+    const icon = m.props?.icon ?? scena.components.get(m.component.component)?.props?.icon;
+    const title = resolveMountTitle(scena, m);
+    const closable = !pinned.has(m.key) && m.policy.closable !== false;
+    return {
+      key: m.key,
+      active: m === active,
+      label: title,
+      labelNode: <MountTitleText mount={m} />,
+      // With no icon, its title's first letter stands in, so a column still shows it.
+      content: icon ?? <span className="oo-bar__letter">{title.slice(0, 1).toUpperCase()}</span>,
+      secondary: m.props?.group === 'secondary',
+      onClick: () => onActivate(m.key),
+      ...(closable ? { onClose: () => onClose(m.key) } : {}),
+      props: {
+        draggable: true,
+        'data-key': m.key,
+        'data-drag-over': dragOverIdx === idx ? 'true' : undefined,
+        onDragStart: (e) => onTabDragStart(e, idx),
+        onDragEnd: (e) => onTabDragEnd(e, m.key),
+        onDragOver: (e) => onTabDragOver(e, idx),
+        onDragLeave: onTabDragLeave,
+        onDrop: (e) => onTabDrop(e, idx),
+        onContextMenu: (e) => onTabContextMenu(e, m.key, idx),
+      },
+    };
+  }
+
   return (
     <div
       className="oo-layout oo-layout--tab"
@@ -286,6 +349,25 @@ export function TabLayout({
       style={{ display: 'flex', flexDirection: STRIP_DIRECTION[position](surface), height: '100%' }}
       {...hostDrops.props}
     >
+      {asBar ? (
+        <Bar
+          entries={orderedMounts.map(barEntry)}
+          orientation={position}
+          side={surface === 'sidebar:left' ? 'left' : 'right'}
+          labels={labels}
+          rootProps={{
+            // Anywhere on the bar but an entry opens the strip's menu, as [...] does.
+            onContextMenu: (e) => {
+              e.preventDefault();
+              setGroupMenu({ x: e.clientX, y: e.clientY });
+            },
+            'data-drop': hostDrops.over ? 'into' : undefined,
+            ...(hostDrops.over ? { style: { boxShadow: 'inset 0 -2px 0 var(--oo-color-accent)' } } : {}),
+          }}
+          extras={stripButtons}
+          onMore={openGroupMenu}
+        />
+      ) : (
       <div
         className="tab-bar"
         data-position={position}
@@ -336,32 +418,7 @@ export function TabLayout({
           })}
         </div>
         <div className="tab-bar__extras">
-          {titleEntries.map((cmd, i) => {
-            const label = typeof cmd.title === 'function' ? cmd.title() : cmd.title;
-            return (
-              <button
-                key={i}
-                onClick={() => scena.commands.execute(cmd.id)}
-                title={String(label)}
-              >
-                {cmd.icon ? `${cmd.icon} ` : ''}
-                {String(label)}
-              </button>
-            );
-          })}
-          {surfaceEntries.map((cmd) => {
-            const label = String(typeof cmd.title === 'function' ? cmd.title() : cmd.title);
-            return (
-              <button
-                key={cmd.id}
-                onClick={() => runStrip(cmd.id)}
-                title={label}
-                aria-label={label}
-              >
-                {cmd.icon ?? label}
-              </button>
-            );
-          })}
+          {stripButtons}
           <button
             className="tab-bar__more"
             title={t('layout/groupActions', 'Group actions')}
@@ -370,6 +427,7 @@ export function TabLayout({
           >{NAMED_GLYPH.moreHoriz}</button>
         </div>
       </div>
+      )}
       <div
         // minWidth: beside a vertical strip, a wide page must not push the strip out.
         style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}
@@ -446,4 +504,9 @@ export function TabLayout({
       ) : null}
     </div>
   );
+}
+
+// A tab's title, kept current as its binding changes, as a tab draws it.
+function MountTitleText({ mount }: { mount: ResolvedMount }) {
+  return <>{useMountTitle(mount, mount.key)}</>;
 }

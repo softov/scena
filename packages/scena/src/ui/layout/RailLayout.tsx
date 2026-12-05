@@ -19,7 +19,7 @@ import { useScena } from '../../react/ScenaProvider.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
 import { toggled } from './pane-ticks.js';
 import { RailAsTabs } from './rail-tabs.js';
-import { NAMED_GLYPH } from '../display/Icon.js';
+import { Bar, type BarEntry, type BarOrientation } from './Bar.js';
 import { closeContainer, containerMayGo, emptied, hostOf, mayGo, mergeContainer, placeView, railView, viewItems } from './merge.js';
 import { currentTabDrag, endTabDrag } from '../../react/surface-drop.js';
 import {
@@ -122,32 +122,6 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
   useMountChanges();
   // Inside the left sidebar, at its top or bottom: a tab strip, not a rail.
   const asTabs = useContext(RailAsTabs);
-  // Vertical wheel scrolls the strip sideways, as a tab strip does. A native
-  // listener, so it can stop the page from scrolling instead.
-  const stripRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = stripRef.current;
-    if (!el) return undefined;
-    const onWheel = (e: WheelEvent): void => {
-      if (e.deltaY === 0) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [asTabs]);
-  // The open item's tab scrolls into the strip's view when it changes, as a
-  // tab strip brings its active tab in; the strip alone scrolls.
-  const shownSection = scena.layout.get().surfaces['sidebar:left']?.section;
-  useEffect(() => {
-    const strip = stripRef.current;
-    const tab = strip?.querySelector<HTMLElement>('.tab-bar__tab[data-active="true"]');
-    if (!strip || !tab) return;
-    const box = strip.getBoundingClientRect();
-    const at = tab.getBoundingClientRect();
-    if (at.left < box.left) strip.scrollLeft -= box.left - at.left;
-    else if (at.right > box.right) strip.scrollLeft += at.right - box.right;
-  }, [asTabs, shownSection]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const hidden = new Set(state.rail?.hidden ?? []);
@@ -194,14 +168,10 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
     });
   }
 
+  // Laid out as a row: a tab strip in the left sidebar, or a narrow window's bar.
   const horizontal = presentation === 'bar';
-  const direction = horizontal ? 'row' : 'column';
-  // An item's label beside its icon, as `rail.labels` asks; a vertical rail
-  // shows none, since a label under or beside each icon breaks the column.
-  const labels = state.rail?.labels === true && horizontal;
   const labelOf = (m: ResolvedMount): string =>
     resolveLabel(m.component.label as Label | undefined, { get: (path) => scena.store.get(path as BindingPath), translate });
-  const pushEnd = horizontal ? { marginLeft: 'auto' } : { marginTop: 'auto' };
 
   // Where a drag over the rail would land, from the item under the pointer and
   // the third of it the pointer is in; null when it would land nowhere.
@@ -380,69 +350,42 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
     return undefined;
   }
 
-  function item(m: ResolvedMount): ReactNode {
-    const movable = movableOf(m);
-    const section = sectionOf(m);
-    return (
-      <div
-        key={m.key}
-        data-rail-key={m.key}
-        data-drop={dropAt?.key === m.key ? dropAt.zone : undefined}
-        draggable={movable}
-        onDragStart={movable ? (e) => {
-          startRailItemDrag(e.dataTransfer, { key: m.key, ...(section === undefined ? {} : { section }) });
-          e.dataTransfer.effectAllowed = 'move';
-        } : undefined}
-        onDragEnd={() => {
-          endArrangeDrag();
-          stopHover();
-          setDropAt(null);
-        }}
-        style={{ display: 'flex', flexDirection: direction, alignItems: 'center', ...dropStyle(m.key) }}
-      >
-        {renderMount(m) as ReactNode}
-        {labels ? <span className="oo-rail__label">{labelOf(m)}</span> : null}
-      </div>
-    );
-  }
-
-  // The item the left sidebar shows now, marked as the active tab.
+  // The item the left sidebar shows now is the active entry.
   const left = scena.layout.get().surfaces['sidebar:left'];
   const activeSection = left?.visible === false ? undefined : left?.section;
 
-  function tab(m: ResolvedMount): ReactNode {
+  function entry(m: ResolvedMount, secondary: boolean): BarEntry {
     const movable = movableOf(m);
     const section = sectionOf(m);
-    const label = labelOf(m);
-    return (
-      <div
-        key={m.key}
-        data-rail-key={m.key}
-        data-drop={dropAt?.key === m.key ? dropAt.zone : undefined}
-        className="tab-bar__tab oo-rail__tab"
-        data-active={section !== undefined && section === activeSection}
-        title={label}
-        draggable={movable}
-        onDragStart={movable ? (e) => {
-          startRailItemDrag(e.dataTransfer, { key: m.key, ...(section === undefined ? {} : { section }) });
-          e.dataTransfer.effectAllowed = 'move';
-        } : undefined}
-        onDragEnd={() => {
+    return {
+      key: m.key,
+      active: section !== undefined && section === activeSection,
+      label: labelOf(m),
+      content: renderMount(m) as ReactNode,
+      secondary,
+      // The whole entry clicks: its label and its padding do what its icon does.
+      onClick: (e) => {
+        if (e.target instanceof Element && e.target.closest('.oo-activity-item')) return;
+        e.currentTarget.querySelector<HTMLElement>('.oo-activity-item')?.click();
+      },
+      props: {
+        'data-rail-key': m.key,
+        'data-drop': dropAt?.key === m.key ? dropAt.zone : undefined,
+        draggable: movable,
+        ...(movable ? {
+          onDragStart: (e: ReactDragEvent<HTMLDivElement>) => {
+            startRailItemDrag(e.dataTransfer, { key: m.key, ...(section === undefined ? {} : { section }) });
+            e.dataTransfer.effectAllowed = 'move';
+          },
+        } : {}),
+        onDragEnd: () => {
           endArrangeDrag();
           stopHover();
           setDropAt(null);
-        }}
-        // The whole tab clicks: its label does what its icon does.
-        onClick={(e) => {
-          if (e.target instanceof Element && e.target.closest('.oo-activity-item')) return;
-          e.currentTarget.querySelector<HTMLElement>('.oo-activity-item')?.click();
-        }}
-        style={dropStyle(m.key)}
-      >
-        {renderMount(m) as ReactNode}
-        <span className="tab__label">{label}</span>
-      </div>
-    );
+        },
+        ...(dropStyle(m.key) === undefined ? {} : { style: dropStyle(m.key) }),
+      },
+    };
   }
 
   const menuNode = menu ? (
@@ -455,68 +398,22 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
     />
   ) : null;
 
-  if (asTabs !== null) {
-    return (
-      <div
-        className="oo-layout oo-layout--rail oo-rail--tabs tab-bar"
-        data-orientation="horizontal"
-        data-position={asTabs.position}
-        data-labels={state.rail?.labels === true ? undefined : 'false'}
-        onContextMenu={onContextMenu}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-      >
-        <div className="tab-bar__strip" ref={stripRef}>
-          {top.map(tab)}
-          {bottom.map(tab)}
-        </div>
-        <div className="tab-bar__extras">
-          <button
-            type="button"
-            className="tab-bar__more"
-            title={translate('layout/groupActions', 'Group actions')}
-            aria-label={translate('layout/groupActions', 'Group actions')}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              setMenu({ x: rect.right, y: rect.bottom + 2 });
-            }}
-          >{NAMED_GLYPH.moreHoriz}</button>
-        </div>
-        {menuNode}
-      </div>
-    );
-  }
-
+  // Inside the left sidebar at its top or bottom, a tab strip there; beside it,
+  // a column; on a narrow window's bottom edge, a strip of icons.
+  const orientation: BarOrientation = asTabs !== null ? asTabs.position : horizontal ? 'bottom' : 'vertical';
   return (
-    <div
+    <Bar
       className="oo-layout oo-layout--rail"
-      data-orientation={horizontal ? 'horizontal' : 'vertical'}
-      onContextMenu={onContextMenu}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      style={{
-        display: 'flex',
-        flexDirection: direction,
-        height: horizontal ? undefined : '100%',
-        width: horizontal ? '100%' : undefined,
-        alignItems: horizontal ? 'center' : undefined,
+      entries={[...top.map((m) => entry(m, false)), ...bottom.map((m) => entry(m, true))]}
+      orientation={orientation}
+      side="left"
+      labels={asTabs !== null && state.rail?.labels === true}
+      rootProps={{ onContextMenu, onDragOver, onDragLeave, onDrop }}
+      onMore={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        setMenu({ x: rect.right, y: rect.bottom + 2 });
       }}
-    >
-      <div
-        className="oo-rail__top"
-        style={{ display: 'flex', flexDirection: direction }}
-      >
-        {top.map(item)}
-      </div>
-      <div
-        className="oo-rail__bottom"
-        style={{ display: 'flex', flexDirection: direction, ...pushEnd }}
-      >
-        {bottom.map(item)}
-      </div>
-      {menuNode}
-    </div>
+      menu={menuNode}
+    />
   );
 }
