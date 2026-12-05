@@ -87,7 +87,10 @@ export function DefaultShell({ presentation, dismissOnScrim = true }: DefaultShe
   const sidebarLeftVisible = surfaces['sidebar:left']?.visible ?? true;
   const sidebarRightVisible = surfaces['sidebar:right']?.visible ?? false;
   const panelBottomVisible = surfaces['panel:bottom']?.visible ?? false;
-  const activitybarVisible = surfaces['activitybar']?.visible ?? true;
+  // With its position at the top or the bottom, the left sidebar draws the
+  // activity bar's items inside itself (ContainersLayout); the rail beside it goes.
+  const leftStrip = surfaces['sidebar:left']?.strip?.position ?? 'vertical';
+  const activitybarVisible = (surfaces['activitybar']?.visible ?? true) && leftStrip === 'vertical';
   const statusbarVisible = surfaces['statusbar']?.visible ?? true;
   const titlebarVisible = surfaces['titlebar']?.visible ?? true;
 

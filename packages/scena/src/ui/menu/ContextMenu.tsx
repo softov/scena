@@ -98,7 +98,7 @@ export function ContextMenu({
   const onBack = stack.length > 1 ? host.back : undefined;
 
   return (
-    <Popup x={x} y={y} onClose={onClose}>
+    <Popup x={x} y={y} onClose={onClose} className="oo-popup--context">
       {'component' in top ? (
         top.component
       ) : (

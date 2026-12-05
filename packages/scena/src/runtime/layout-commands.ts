@@ -76,6 +76,12 @@ export function registerLayoutCommands(scena: Scena): Disposable {
   // Set of pinned mount keys on the right-clicked surface. Bulk-close
   // commands (closeOthers, closeToRight, ...) filter through this so pinned
   // tabs survive "close all but me"-style operations — matches VS Code.
+  // The mounts of a surface that "Close all" closes.
+  function closable(surface: SurfaceName) {
+    const pinned = new Set(scena.layout.get().surfaces[surface]?.split?.pinned ?? []);
+    return scena.surfaces.listAt(surface).filter((m) => m.policy.closable !== false && !pinned.has(m.key));
+  }
+
   function pinnedKeys(ctx: CommandContext): Set<string> {
     const cur = surfaceState(ctx);
     return new Set(cur?.split?.pinned ?? []);
@@ -428,12 +434,11 @@ export function registerLayoutCommands(scena: Scena): Disposable {
       icon: '✖',
       color: 'red',
       slots: ['surface:context'],
-      when: '$/surface/mountCount > 0',
+      // Only what may close: a pinned tab stays, and so does a mount whose
+      // policy says `closable: false`, such as a container's view, which hides.
+      when: () => closable(scena.store.get<SurfaceName>('$/surface/name') ?? 'main').length > 0,
       run: (ctx) => {
-        const surface = ctxSurface(ctx);
-        const mounts = ctx.scena.surfaces.listAt(surface);
-        const pinned = pinnedKeys(ctx);
-        for (const m of mounts) if (!pinned.has(m.key)) ctx.surfaces.requestClose(m.key);
+        for (const m of closable(ctxSurface(ctx))) ctx.surfaces.requestClose(m.key);
         ctx.host?.closeMenu();
       },
     }),
@@ -572,7 +577,14 @@ function layoutSwitchCommands(scena: Scena): Disposable[] {
       id: t.id,
       title: t.title,
       slots: ['surface:context'],
-      when: `$/surface/layoutId != "${t.layoutId}"`,
+      // Another layout, and only one that applies to this surface: a
+      // container, an app's own surface, takes none of them.
+      when: () => {
+        const surface = scena.store.get<SurfaceName>('$/surface/name') ?? 'main';
+        if (scena.store.get<string>('$/surface/layoutId') === t.layoutId) return false;
+        const applies = scena.layouts.get(t.layoutId)?.appliesTo;
+        return applies === undefined || applies.includes(surface);
+      },
       run: (ctx) => {
         const surface = (ctx.store.get<SurfaceName>('$/surface/name') ?? 'main') as SurfaceName;
         const cur = ctx.scena.layout.get().surfaces[surface];

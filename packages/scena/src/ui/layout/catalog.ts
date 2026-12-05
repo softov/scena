@@ -10,4 +10,6 @@ export const CATALOG_LAYOUT_MAP: ComponentDefinition[] = [
   { component: 'Column', category: 'inline', renderer: { kind: 'react', load: () => import('./Column.js').then((m) => ({ default: m.Column })) } },
   { component: 'Grid', category: 'inline', renderer: { kind: 'react', load: () => import('./Grid.js').then((m) => ({ default: m.Grid })) } },
   { component: 'Splitter', category: 'page', renderer: { kind: 'react', load: () => import('./Splitter.js').then((m) => ({ default: m.Splitter as unknown })) } },
+  // A container as a tab of the right sidebar's or the panel's strip.
+  { component: 'ContainerView', category: 'page', renderer: { kind: 'react', load: () => import('./ContainerView.js').then((m) => ({ default: m.ContainerView })) } },
 ];

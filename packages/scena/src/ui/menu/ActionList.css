@@ -6,6 +6,11 @@
   --oo-action-list-max-height: 360px;
 }
 
+/* A right-click menu grows to the window, as a native one does; a picker keeps the cap. */
+.oo-popup--context {
+  --oo-action-list-max-height: calc(100vh - 16px);
+}
+
 .oo-action-list {
   position: relative;
   display: flex;

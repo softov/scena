@@ -111,4 +111,31 @@ describe('close guards', () => {
     expect(keysAt()).toEqual(['b']);
     expect(scena.surfaces.closeAsked()?.key).toBe('b');
   });
+
+  it('Close all leaves a mount that may not close, and does not show when nothing can close', async () => {
+    const scena = createScena();
+    registerLayoutCommands(scena);
+    scena.surfaces.mount({ surface: 'ahp:folders', key: 'view', resource: { component: 'X' }, policy: { closable: false } });
+    scena.surfaces.open({ surface: 'ahp:folders', key: 'tab', resource: { component: 'X' } });
+    scena.store.set('$/surface/name' as never, 'ahp:folders');
+    expect(scena.commands.list({ slot: 'surface:context', enabled: true }).map((c) => c.id)).toContain('surface.closeAll');
+    await scena.execute('surface.closeAll');
+    expect(scena.surfaces.listAt('ahp:folders').map((m) => m.key)).toEqual(['view']);
+    expect(scena.commands.list({ slot: 'surface:context', enabled: true }).map((c) => c.id)).not.toContain('surface.closeAll');
+  });
+
+  it('offers a layout switch only where that layout applies', async () => {
+    const { registerBuiltinLayouts } = await import('../../src/ui/layout/register.js');
+    const scena = createScena();
+    registerBuiltinLayouts(scena);
+    registerLayoutCommands(scena);
+    const switches = (surface: string, layoutId: string) => {
+      scena.store.set('$/surface/name' as never, surface);
+      scena.store.set('$/surface/layoutId' as never, layoutId);
+      return scena.commands.list({ slot: 'surface:context', enabled: true }).map((c) => c.id).filter((id) => id.startsWith('surface.setLayout.'));
+    };
+    expect(switches('ahp:sessions', 'stack')).toEqual([]);
+    expect(switches('main', 'tab')).toContain('surface.setLayout.split');
+    expect(switches('main', 'tab')).not.toContain('surface.setLayout.tab');
+  });
 });

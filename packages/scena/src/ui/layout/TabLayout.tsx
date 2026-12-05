@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -12,7 +13,7 @@ import { ContextMenu } from '../menu/ContextMenu.js';
 import { NAMED_GLYPH } from '../display/Icon.js';
 import { DropPreview, TabTitle } from './TabPanelLayout.js';
 import { type TabDragPayload, writeTabDrag } from '../../sdk/tab-drag.js';
-import { dropHere, endTabDrag, judgeDrag, startTabDrag } from '../../react/surface-drop.js';
+import { currentTabDrag, dropHere, endTabDrag, judgeDrag, startTabDrag } from '../../react/surface-drop.js';
 import { droppedAt, endedOutside, openTabWindow } from '../../runtime/open-tab-window.js';
 import { useOwnerDocument } from '../../react/OwnerDocument.js';
 import { useI18n } from '../../react/hooks/useI18n.js';
@@ -20,6 +21,12 @@ import { useStore } from '../../react/hooks/useStore.js';
 import { FOCUSED_MOUNT_PATH } from '../../sdk/mount-surface.js';
 import type { BindingPath } from '../../sdk/component-graph.js';
 import { mountStyle } from './mount-style.js';
+import { useHostDrops } from './host-drops.js';
+import { Bar, type BarEntry } from './Bar.js';
+import { resolveMountTitle, useMountTitle } from './MountTitle.js';
+import type { ResolvedMount } from '../../sdk/mount-surface.js';
+import { CONTAINER_HOSTS, containerMayGo, containerOfTab, hostOf, hostView, mayGo, mergeContainer, moveToRows, openContainer, placeView, tabClosable, unhost } from './merge.js';
+import { currentContainerDrag, currentRailItemDrag, currentViewDrag, endArrangeDrag } from '../../sdk/view-drag.js';
 
 // Tab strip + active mount. Tabs are draggable for reorder (HTML5 DnD).
 // Right-click on a tab opens slot `tab:context`. The [...] trailing button
@@ -33,6 +40,16 @@ import { mountStyle } from './mount-style.js';
 // store, as the tab menu does, before the command runs.
 
 const DRAG_MIME = 'application/x-scena-tab-index';
+// How long a drag rests on a container's entry before it opens.
+const REST_OPEN_MS = 500;
+
+// The body's direction for each strip position. A vertical strip sits on the
+// surface's outer edge: the right sidebar's right, any other surface's left.
+const STRIP_DIRECTION: Record<'top' | 'bottom' | 'vertical', (surface: string) => CSSProperties['flexDirection']> = {
+  top: () => 'column',
+  bottom: () => 'column-reverse',
+  vertical: (surface) => (surface === 'sidebar:right' ? 'row-reverse' : 'row'),
+};
 
 export function TabLayout({
   surface,
@@ -46,6 +63,12 @@ export function TabLayout({
 }: LayoutProps) {
   const { t } = useI18n();
   const scena = useScena();
+  // A container, or a view, dragged here from the left sidebar.
+  const hostDrops = useHostDrops(surface);
+  // Where the strip sits and whether its tabs show titles.
+  const position = state.strip?.position ?? 'top';
+  // A vertical strip shows icons only: titles would break its column.
+  const labels = state.strip?.labels !== false && position !== 'vertical';
   const { window: ownerWin } = useOwnerDocument();
   const persistedOrder = state.split?.order ?? [];
   const orderSet = new Set(persistedOrder);
@@ -54,10 +77,12 @@ export function TabLayout({
     .filter((m): m is (typeof mounts)[number] => Boolean(m));
   const newMounts = mounts.filter((m) => !orderSet.has(m.key));
   const orderedMounts = [...orderedKnown, ...newMounts];
+  // A shortcut runs a command and has no page: it is never the open entry.
+  const pages = orderedMounts.filter((m) => m.props?.command === undefined);
 
   const active =
-    orderedMounts.find((m) => m.key === state.activeContainerKey) ??
-    orderedMounts[orderedMounts.length - 1];
+    pages.find((m) => m.key === state.activeContainerKey) ??
+    pages[pages.length - 1];
 
   // Pinned tab keys — render a pin icon instead of × for these. Click on
   // the pin runs `tab.unpin` to flip the state back.
@@ -254,16 +279,221 @@ export function TabLayout({
   const tabMenuMount = tabMenu
     ? orderedMounts.find((m) => m.key === tabMenu.tabKey)
     : undefined;
+  const tabMenuContainer = tabMenuMount ? containerOfTab(tabMenuMount.key) : undefined;
   const tabMenuExtra = tabMenuMount
-    ? scena.mountMenus.collect('tab:context', tabMenuMount)
+    ? [
+      // A container's tab moves to the other places that take its views.
+      ...(tabMenuContainer === undefined ? [] : moveToRows(scena, tabMenuContainer)),
+      ...scena.mountMenus.collect('tab:context', tabMenuMount),
+    ]
     : undefined;
+
+  // A sidebar's strip is the bar both sidebars share; main and the panel keep theirs.
+  const asBar = surface.startsWith('sidebar:');
+  const stripButtons = (
+    <>
+          {titleEntries.map((cmd, i) => {
+            const label = typeof cmd.title === 'function' ? cmd.title() : cmd.title;
+            return (
+              <button
+                key={i}
+                onClick={() => scena.commands.execute(cmd.id)}
+                title={String(label)}
+              >
+                {cmd.icon ? `${cmd.icon} ` : ''}
+                {String(label)}
+              </button>
+            );
+          })}
+          {surfaceEntries.map((cmd) => {
+            const label = String(typeof cmd.title === 'function' ? cmd.title() : cmd.title);
+            return (
+              <button
+                key={cmd.id}
+                onClick={() => runStrip(cmd.id)}
+                title={label}
+                aria-label={label}
+              >
+                {cmd.icon ?? label}
+              </button>
+            );
+          })}
+    </>
+  );
+  // ----- Containers on a host's bar -----
+  // On the right sidebar or the panel, a container's entry takes a container,
+  // an activity item or a view: on its middle third it merges into that
+  // container; before or after it, the arrival is a new entry there. A drag
+  // that rests on a container's entry opens it, so the drop can land between
+  // its views. A session's or a page's entry takes no merge.
+  const hosts = CONTAINER_HOSTS.includes(surface);
+  const [arrival, setArrival] = useState<{ key: string; zone: 'before' | 'after' | 'into' } | null>(null);
+  const rest = useRef<{ key: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const stopRest = (): void => {
+    if (rest.current) clearTimeout(rest.current.timer);
+    rest.current = null;
+  };
+  useEffect(() => stopRest, []);
+
+  // What a drag brings: a container from elsewhere, or a view.
+  function arriving(): { container: string } | { view: string } | null {
+    if (!hosts) return null;
+    const tab = currentTabDrag()?.key;
+    const fromTab = tab === undefined ? undefined : containerOfTab(tab);
+    const container = fromTab ?? currentRailItemDrag()?.section ?? currentContainerDrag()?.surface;
+    if (container !== undefined) return { container };
+    const view = currentViewDrag();
+    return view ? { view: view.key } : null;
+  }
+
+  // Where a drag over the entry `m` lands, by the third of it under the pointer.
+  function arrivalAt(e: ReactDragEvent<HTMLDivElement>, m: ResolvedMount): { zone: 'before' | 'after' | 'into'; what: { container: string } | { view: string } } | null {
+    const what = arriving();
+    if (what === null) return null;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const vertical = position === 'vertical';
+    const size = vertical ? rect.height : rect.width;
+    const at = size <= 0 ? 0.5 : ((vertical ? e.clientY - rect.top : e.clientX - rect.left) / size);
+    const target = containerOfTab(m.key);
+    const self = 'container' in what && what.container === target;
+    if (at > 1 / 3 && at < 2 / 3 && target !== undefined && !self) {
+      const may = 'container' in what ? containerMayGo(scena, what.container, target) : mayGo(scena, what.view, target);
+      return may ? { zone: 'into', what } : null;
+    }
+    // A tab of this strip reorders as a tab does.
+    if (currentTabDrag()?.surface === surface) return null;
+    const may = 'container' in what ? containerMayGo(scena, what.container, surface) : mayGo(scena, what.view, surface);
+    return may ? { zone: at < 0.5 ? 'before' : 'after', what } : null;
+  }
+
+  function onEntryDragOver(e: ReactDragEvent<HTMLDivElement>, m: ResolvedMount, idx: number): void {
+    const landed = arrivalAt(e, m);
+    if (landed === null) {
+      stopRest();
+      if (arrival !== null) setArrival(null);
+      onTabDragOver(e, idx);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (arrival?.key !== m.key || arrival.zone !== landed.zone) setArrival({ key: m.key, zone: landed.zone });
+    if (containerOfTab(m.key) === undefined || m === active || rest.current?.key === m.key) return;
+    stopRest();
+    rest.current = { key: m.key, timer: setTimeout(() => { rest.current = null; onActivate(m.key); }, REST_OPEN_MS) };
+  }
+
+  function onEntryDrop(e: ReactDragEvent<HTMLDivElement>, m: ResolvedMount, idx: number): void {
+    const landed = arrivalAt(e, m);
+    stopRest();
+    setArrival(null);
+    if (landed === null) {
+      onTabDrop(e, idx);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const { zone, what } = landed;
+    const target = containerOfTab(m.key);
+    if (zone === 'into' && target !== undefined) {
+      if ('container' in what) {
+        mergeContainer(scena, what.container, target);
+        if (hostOf(scena, what.container) !== undefined) unhost(scena, what.container);
+      } else placeView(scena, what.view, target);
+      onActivate(m.key);
+    } else {
+      const container = 'container' in what ? what.container : `view:${what.view}`;
+      if ('container' in what) openContainer(scena, what.container, surface);
+      else hostView(scena, what.view, surface);
+      const key = `container:${container}`;
+      const order = orderedMounts.map((one) => one.key).filter((k) => k !== key);
+      order.splice(zone === 'before' ? idx : idx + 1, 0, key);
+      const now = scena.layout.get().surfaces[surface];
+      scena.layout.setSurface(surface, { ...now, split: { ...now?.split, order } });
+    }
+    endArrangeDrag();
+    endTabDrag();
+  }
+
+  function barEntry(m: ResolvedMount, idx: number): BarEntry {
+    const icon = m.props?.icon ?? scena.components.get(m.component.component)?.props?.icon;
+    const title = resolveMountTitle(scena, m);
+    const command = m.props?.command;
+    const closable = command === undefined && !pinned.has(m.key) && tabClosable(scena, m);
+    return {
+      key: m.key,
+      active: m === active,
+      label: title,
+      labelNode: <MountTitleText mount={m} />,
+      // With no icon, its title's first letter stands in, so a column still shows it.
+      content: icon ?? <span className="oo-bar__letter">{title.slice(0, 1).toUpperCase()}</span>,
+      secondary: m.props?.group === 'secondary',
+      onClick: () => {
+        if (command === undefined) onActivate(m.key);
+        else void scena.commands.execute(command);
+      },
+      ...(closable ? { onClose: () => onClose(m.key) } : {}),
+      props: {
+        draggable: true,
+        'data-key': m.key,
+        'data-drag-over': dragOverIdx === idx ? 'true' : undefined,
+        'data-drop': arrival?.key === m.key ? arrival.zone : undefined,
+        onDragStart: (e) => onTabDragStart(e, idx),
+        onDragEnd: (e) => {
+          stopRest();
+          setArrival(null);
+          onTabDragEnd(e, m.key);
+        },
+        onDragOver: (e) => onEntryDragOver(e, m, idx),
+        onDragLeave: () => {
+          setArrival(null);
+          onTabDragLeave();
+        },
+        onDrop: (e) => onEntryDrop(e, m, idx),
+        onContextMenu: (e) => onTabContextMenu(e, m.key, idx),
+      },
+    };
+  }
 
   return (
     <div
       className="oo-layout oo-layout--tab"
-      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+      data-strip={position}
+      style={{ display: 'flex', flexDirection: STRIP_DIRECTION[position](surface), height: '100%' }}
+      {...hostDrops.props}
     >
-      <div className="tab-bar">
+      {asBar ? (
+        <Bar
+          entries={orderedMounts.map(barEntry)}
+          orientation={position}
+          side={surface === 'sidebar:left' ? 'left' : 'right'}
+          labels={labels}
+          rootProps={{
+            // Anywhere on the bar but an entry opens the strip's menu, as [...] does.
+            onContextMenu: (e) => {
+              e.preventDefault();
+              setGroupMenu({ x: e.clientX, y: e.clientY });
+            },
+            'data-drop': hostDrops.over ? 'into' : undefined,
+            ...(hostDrops.over ? { style: { boxShadow: 'inset 0 -2px 0 var(--oo-color-accent)' } } : {}),
+          }}
+          extras={stripButtons}
+          onMore={openGroupMenu}
+        />
+      ) : (
+      <div
+        className="tab-bar"
+        data-position={position}
+        data-labels={labels ? undefined : 'false'}
+        // Anywhere on the bar but a tab, its buttons and [...] included, opens
+        // the strip's menu, as the [...] button does; a tab stops its own first.
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setGroupMenu({ x: e.clientX, y: e.clientY });
+        }}
+        data-drop={hostDrops.over ? 'into' : undefined}
+        style={hostDrops.over ? { boxShadow: 'inset 0 -2px 0 var(--oo-color-accent)' } : undefined}
+      >
         <div className="tab-bar__strip" ref={tabsRef}>
           {orderedMounts.map((m, idx) => {
             // Per-field merge: mount.props wins where defined; otherwise
@@ -301,32 +531,7 @@ export function TabLayout({
           })}
         </div>
         <div className="tab-bar__extras">
-          {titleEntries.map((cmd, i) => {
-            const label = typeof cmd.title === 'function' ? cmd.title() : cmd.title;
-            return (
-              <button
-                key={i}
-                onClick={() => scena.commands.execute(cmd.id)}
-                title={String(label)}
-              >
-                {cmd.icon ? `${cmd.icon} ` : ''}
-                {String(label)}
-              </button>
-            );
-          })}
-          {surfaceEntries.map((cmd) => {
-            const label = String(typeof cmd.title === 'function' ? cmd.title() : cmd.title);
-            return (
-              <button
-                key={cmd.id}
-                onClick={() => runStrip(cmd.id)}
-                title={label}
-                aria-label={label}
-              >
-                {cmd.icon ?? label}
-              </button>
-            );
-          })}
+          {stripButtons}
           <button
             className="tab-bar__more"
             title={t('layout/groupActions', 'Group actions')}
@@ -335,8 +540,10 @@ export function TabLayout({
           >{NAMED_GLYPH.moreHoriz}</button>
         </div>
       </div>
+      )}
       <div
-        style={{ flex: 1, minHeight: 0, position: 'relative' }}
+        // minWidth: beside a vertical strip, a wide page must not push the strip out.
+        style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}
         onContextMenu={onBgContextMenu}
         // A drop area inside the page takes the drag and stops it: drop the
         // box as the drag reaches the area.
@@ -348,13 +555,13 @@ export function TabLayout({
         onDrop={onBodyDrop}
       >
         {bodyOver ? <DropPreview zone="center" /> : null}
-        {orderedMounts.length === 0 ? (
+        {pages.length === 0 ? (
           (renderEmpty?.() ?? null) as ReactNode
         ) : (
           // Keep every mount mounted (state/scroll survive tab switches) and
           // show only the active one. Conditionally rendering just the active
           // mount unmounts the others, losing their React state.
-          orderedMounts.map((m) => (
+          pages.map((m) => (
             <div
               key={m.key}
               className="oo-layout__mount"
@@ -373,7 +580,7 @@ export function TabLayout({
           x={tabMenu.x}
           y={tabMenu.y}
           onClose={() => setTabMenu(null)}
-          spec={{ query: { slot: 'tab:context' }, extraItems: tabMenuExtra, footerHints: true }}
+          spec={{ query: { slot: 'tab:context' }, extraItems: tabMenuExtra, groupLabels: false, footerHints: true }}
           context={{
             ...baseContext,
             '$/tab/key': tabMenu.tabKey,
@@ -410,4 +617,9 @@ export function TabLayout({
       ) : null}
     </div>
   );
+}
+
+// A tab's title, kept current as its binding changes, as a tab draws it.
+function MountTitleText({ mount }: { mount: ResolvedMount }) {
+  return <>{useMountTitle(mount, mount.key)}</>;
 }

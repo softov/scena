@@ -1,6 +1,6 @@
 ---
 title: A pane has its own menu
-status: todo
+status: done
 depends: []
 layer: "scena ui/layout"
 refs:
