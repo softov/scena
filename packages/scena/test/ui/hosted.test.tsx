@@ -304,7 +304,7 @@ describe('the right bar', () => {
 
   it('places a view from the left sidebar before an entry, as a container of its own', () => {
     const { scena, drop } = arrange();
-    startViewDrag(transfer(), { key: 'folders:explorer' });
+    startViewDrag(transfer(), { key: 'folders:explorer', surface: 'ahp:folders' });
     drop(containerKey('view:tools'), 5);
     expect(hostOf(scena, 'view:folders:explorer')).toBe('sidebar:right');
     const order = scena.layout.get().surfaces['sidebar:right']?.split?.order ?? [];
