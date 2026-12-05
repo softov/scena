@@ -50,13 +50,13 @@ The next step, the right sidebar as a host of containers, builds on it.
 ## Resume state
 
 - **Done so far:** the three tasks, 2026-12-05. `pnpm typecheck`, `pnpm test` and eslint pass.
-- **Next action:** Softov checks both bars in ahpw; then the right sidebar as a host of containers.
+- **Next action:** none. Softov checked both bars in ahpw on 2026-12-05: "1 its working".
 - **Open questions:** none.
 - **Watch out for:** an activity item draws its own icon and badges. In an entry it takes no box, so it lines up as a tab's icon does.
 
 ## Final verification checklist
 
 - [x] `pnpm typecheck`, `pnpm test` and eslint pass.
-- [ ] In ahpw, both sidebars vertical show the same icon column, size and marks.
-- [ ] Both at the top show the same tab strip.
-- [ ] A right sidebar session shows its close on hover, to the left of its icon.
+- [x] In ahpw, both sidebars vertical show the same icon column, size and marks.
+- [x] Both at the top show the same tab strip.
+- [x] A right sidebar session shows its close on hover, to the left of its icon.

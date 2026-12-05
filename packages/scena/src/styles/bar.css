@@ -253,6 +253,21 @@
   outline: 2px solid var(--oo-color-accent);
   outline-offset: -2px;
 }
+/* Where a drop lands beside an entry, or where a tab of the strip moves to. */
+.oo-bar__entry[data-drop="before"],
+.oo-bar__entry[data-drag-over="true"] {
+  box-shadow: inset 2px 0 0 var(--oo-color-accent);
+}
+.oo-bar__entry[data-drop="after"] {
+  box-shadow: inset -2px 0 0 var(--oo-color-accent);
+}
+.oo-bar[data-orientation="vertical"] .oo-bar__entry[data-drop="before"],
+.oo-bar[data-orientation="vertical"] .oo-bar__entry[data-drag-over="true"] {
+  box-shadow: inset 0 2px 0 var(--oo-color-accent);
+}
+.oo-bar[data-orientation="vertical"] .oo-bar__entry[data-drop="after"] {
+  box-shadow: inset 0 -2px 0 var(--oo-color-accent);
+}
 .oo-bar__label {
   max-width: 173px;
   overflow: hidden;

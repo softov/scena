@@ -4,6 +4,7 @@ import { render, fireEvent, cleanup, createEvent } from '@testing-library/react'
 import { createScena } from '../../src/core/scena.js';
 import { ScenaProvider } from '../../src/react/ScenaProvider.js';
 import { RailLayout } from '../../src/ui/layout/RailLayout.js';
+import { createPortal } from 'react-dom';
 
 afterEach(cleanup);
 
@@ -74,6 +75,36 @@ describe('RailLayout menu', () => {
     expect(tick.dataset.active).toBeUndefined();
     fireEvent.click(tick);
     expect(again.setState).toHaveBeenCalledWith({ rail: { hidden: ['manage'] } });
+  });
+});
+
+describe('RailLayout clicks', () => {
+  it("a click in an item's menu, drawn in a portal, does not click the item again", () => {
+    const clicks: string[] = [];
+    const scena = createScena();
+    const { container } = render(
+      <ScenaProvider scena={scena}>
+        <RailLayout
+          surface="activitybar"
+          mounts={[item('manage')] as never}
+          state={{ visible: true }}
+          setState={() => {}}
+          renderMount={() => (
+            <>
+              <button type="button" className="oo-activity-item" onClick={() => clicks.push('item')}>M</button>
+              {createPortal(<button type="button" data-row="settings">Settings</button>, document.body)}
+            </>
+          )}
+          onActivate={() => {}}
+          onClose={() => {}}
+          onReorder={() => {}}
+        />
+      </ScenaProvider>,
+    );
+    fireEvent.click(document.querySelector('[data-row="settings"]')!);
+    expect(clicks).toEqual([]);
+    fireEvent.click(container.querySelector('.oo-bar__label')!);
+    expect(clicks).toEqual(['item']);
   });
 });
 

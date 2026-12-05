@@ -69,6 +69,10 @@ export interface MountPolicy {
   // The surfaces that take this mount, by a drag or a move; unset takes any.
   // A container's tab takes the places that host containers, never `main`.
   places?: SurfaceName[];
+  // A view declared in its own container, `view:<key>`: the place that hosts
+  // the container until a person moves it, such as `sidebar:right`. Read, never
+  // written: a person's move is kept in the layout's `hosted`.
+  defaultPlace?: SurfaceName;
 }
 
 // Display metadata for a mount — used by layouts (TabLayout, TabPanelLayout,

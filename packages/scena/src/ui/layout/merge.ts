@@ -1,7 +1,8 @@
 import type { Scena } from '../../sdk/scena.js';
 import type { PickerAction } from '../../sdk/host.js';
 import { translate } from '../../core/i18n/registry.js';
-import type { MountDisplay, ResolvedMount, SurfaceName } from '../../sdk/mount-surface.js';
+import { FOCUSED_MOUNT_PATH, type MountDisplay, type ResolvedMount, type SurfaceName } from '../../sdk/mount-surface.js';
+import type { BindingPath } from '../../sdk/component-graph.js';
 import { orderedPanes } from './pane-ticks.js';
 
 // The moves that arrange containers. Each goes through `surfaces.place`, so a
@@ -62,6 +63,8 @@ export function emptied(scena: Scena, section: SurfaceName): boolean {
 // The places that host containers as tabs.
 export const CONTAINER_HOSTS: SurfaceName[] = ['sidebar:right', 'panel:bottom'];
 
+const LEFT = 'sidebar:left';
+
 const RAIL = 'activitybar';
 // The command an activity item's click runs to show its container; an app registers it.
 const OPEN_SECTION = 'sidebar.activate';
@@ -72,13 +75,42 @@ export const containerKey = (container: SurfaceName): string => `container:${con
 // is a person's, which sends the container home.
 const MOVE = 'container:move';
 
-// A person closed a container's tab: it goes home. A container of an app's goes
-// back to the left sidebar; a container of one view sends its view back to the
-// surface its code declared.
+// Whether a person may close `container`: one scena made for views a person
+// moved, `view:<key>`, whose views may all close. Closing it closes its views,
+// as their own tabs' close did where they were. An app's container, or one
+// holding a view that may not close, has no close; it moves instead.
+export function containerClosable(scena: Scena, container: SurfaceName): boolean {
+  if (!container.startsWith('view:')) return false;
+  const views = scena.surfaces.listAt(container);
+  return views.length > 0 && views.every((view) => view.policy.closable !== false);
+}
+
+// Whether a tab shows a close: its policy's, and for a container's tab, the
+// container's now, as a view that merges in may change it.
+export function tabClosable(scena: Scena, m: ResolvedMount): boolean {
+  const container = containerOfTab(m.key);
+  return container === undefined ? m.policy.closable !== false : containerClosable(scena, container);
+}
+
+// Closes every view of `container`. It keeps where it is hosted, so a view
+// that opens again comes back to the same place. A host of containers that
+// showed it shows the next one.
+export function closeViews(scena: Scena, container: SurfaceName): void {
+  for (const view of scena.surfaces.listAt(container)) scena.surfaces.requestClose(view.key);
+  if (scena.surfaces.listAt(container).length === 0) leaveHosts(scena, container);
+}
+
+// A person closed a container's tab. One that may close closes its views. Any
+// other goes home: a container of an app's goes back to the left sidebar; a
+// container of one view sends its view back to the surface its code declared.
 export function closedByPerson(scena: Scena, key: string, reason: string | undefined): void {
   if (reason === MOVE) return;
   const container = key.startsWith('container:') ? key.slice('container:'.length) : undefined;
   if (container === undefined || hostOf(scena, container) === undefined) return;
+  if (containerClosable(scena, container)) {
+    closeViews(scena, container);
+    return;
+  }
   setHosted(scena, container, undefined);
   if (!container.startsWith('view:')) return;
   for (const view of scena.surfaces.listAt(container)) {
@@ -87,9 +119,21 @@ export function closedByPerson(scena: Scena, key: string, reason: string | undef
   }
 }
 
-// The place a container is hosted in, outside the left sidebar; undefined in it.
+// The place the view of a `view:<key>` container declares for it, until a
+// person moves it. Only that view's: one merged into another container does
+// not carry the container away.
+function defaultPlaceOf(scena: Scena, container: SurfaceName): SurfaceName | undefined {
+  const place = scena.surfaces.listAt(container).find((view) => `view:${view.key}` === container)?.policy.defaultPlace;
+  return place !== undefined && CONTAINER_HOSTS.includes(place) ? place : undefined;
+}
+
+// The place a container is hosted in, outside the left sidebar; undefined in
+// it. A person's move is kept in `hosted`, where `sidebar:left` overrides a
+// default place; without one, the default place of its views.
 export function hostOf(scena: Scena, container: SurfaceName): SurfaceName | undefined {
-  return scena.layout.get().hosted?.[container];
+  const kept = scena.layout.get().hosted?.[container];
+  if (kept === LEFT) return undefined;
+  return kept ?? defaultPlaceOf(scena, container);
 }
 
 const literal = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
@@ -110,15 +154,25 @@ function displayOf(scena: Scena, container: SurfaceName): MountDisplay {
   }
   const strip = scena.layout.get().surfaces[container]?.stack?.container;
   const first = orderedPanes(scena.surfaces.listAt(container), scena.layout.get().surfaces[container]?.split?.order)[0];
-  const title = strip?.title ?? first?.props?.title;
-  const icon = strip?.icon ?? first?.props?.icon;
+  let title = strip?.title ?? first?.props?.title;
+  let icon = strip?.icon ?? first?.props?.icon;
+  // A view with no title or icon of its own, such as a list its section
+  // titles, takes them from the container its code declared it in.
+  const home = first === undefined ? undefined : scena.surfaces.homeOf(first.key);
+  if ((title === undefined || icon === undefined) && home !== undefined && home !== container) {
+    const declared = displayOf(scena, home);
+    title ??= declared.title;
+    icon ??= declared.icon;
+  }
   return { ...(title === undefined ? {} : { title }), ...(icon === undefined ? {} : { icon }) };
 }
 
 function setHosted(scena: Scena, container: SurfaceName, host: SurfaceName | undefined): void {
   const current = scena.layout.get();
   const hosted = { ...(current.hosted ?? {}) };
-  if (host === undefined) delete hosted[container];
+  // Back in the left sidebar: kept as such when its default place is elsewhere.
+  if (host === undefined && defaultPlaceOf(scena, container) !== undefined) hosted[container] = LEFT;
+  else if (host === undefined) delete hosted[container];
   else hosted[container] = host;
   scena.layout.set({ ...current, hosted });
 }
@@ -129,13 +183,22 @@ function openTab(scena: Scena, container: SurfaceName, host: SurfaceName): void 
   const at = scena.surfaces.listSurfaces().find((s) => scena.surfaces.listAt(s).some((m) => m.key === key));
   if (at !== undefined && at !== host) scena.surfaces.close(key, { reason: MOVE });
   if (at === host) return;
+  // An open takes the focus, and the focus makes a tab active. A tab opened
+  // for a reload, or as its views come, must not take the place of the tab
+  // that was active; a person's move makes its own tab active after.
+  const active = scena.layout.get().surfaces[host]?.activeContainerKey;
+  const focused = scena.store.get(FOCUSED_MOUNT_PATH as BindingPath);
   scena.surfaces.open({
     surface: host,
     key,
     resource: { component: 'ContainerView', surface: container },
-    props: displayOf(scena, container),
-    policy: { places: CONTAINER_HOSTS },
+    // On the bar, after the sessions and pages, which are the main group.
+    props: { ...displayOf(scena, container), group: 'secondary' },
+    policy: { places: CONTAINER_HOSTS, closable: containerClosable(scena, container) },
   });
+  if (active === undefined || active === key) return;
+  scena.layout.setSurface(host, { ...scena.layout.get().surfaces[host], activeContainerKey: active });
+  scena.store.set(FOCUSED_MOUNT_PATH as BindingPath, focused);
 }
 
 // A host of containers that showed `container` shows the next activity item's
@@ -152,8 +215,9 @@ function leaveHosts(scena: Scena, container: SurfaceName): void {
 
 // Moves `container` to `host` as a tab of its strip, shows the host and focuses the tab.
 export function openContainer(scena: Scena, container: SurfaceName, host: SurfaceName): void {
-  openTab(scena, container, host);
+  // Hosted first: a tab opened before would be closed as hosted elsewhere.
   setHosted(scena, container, host);
+  openTab(scena, container, host);
   leaveHosts(scena, container);
   const state = scena.layout.get().surfaces[host];
   scena.layout.setSurface(host, { ...state, visible: true, activeContainerKey: containerKey(container) });
@@ -175,14 +239,28 @@ export function hostView(scena: Scena, key: string, host: SurfaceName): void {
   openContainer(scena, container, host);
 }
 
-// Opens the tab of each hosted container that has none, as after a reload.
+// Brings each container's tab in line with where it is hosted, as after a
+// reload: a hosted container with views and no tab there gets one, and a tab
+// whose container is empty or hosted elsewhere closes. A closed tab keeps
+// where its container is hosted, so it opens again when its views come back.
 export function reopenHosted(scena: Scena): void {
-  for (const [container, host] of Object.entries(scena.layout.get().hosted ?? {})) {
-    const key = containerKey(container);
+  for (const host of CONTAINER_HOSTS) {
+    for (const tab of scena.surfaces.listAt(host)) {
+      const container = containerOfTab(tab.key);
+      if (container === undefined) continue;
+      if (scena.surfaces.listAt(container).length === 0 || hostOf(scena, container) !== host) scena.surfaces.close(tab.key, { reason: MOVE });
+    }
+  }
+  const containers = new Set([
+    ...Object.keys(scena.layout.get().hosted ?? {}),
+    ...scena.surfaces.listSurfaces().filter((s) => defaultPlaceOf(scena, s) !== undefined),
+  ]);
+  for (const container of containers) {
+    const host = hostOf(scena, container);
     // Not before its views exist: an app mounts them after the saved layout
     // loads, and the tab takes its title and icon from them.
-    if (scena.surfaces.listAt(container).length === 0) continue;
-    if (scena.surfaces.listSurfaces().some((s) => scena.surfaces.listAt(s).some((m) => m.key === key))) continue;
+    if (host === undefined || scena.surfaces.listAt(container).length === 0) continue;
+    if (scena.surfaces.listAt(host).some((m) => m.key === containerKey(container))) continue;
     openTab(scena, container, host);
   }
 }
@@ -191,8 +269,6 @@ export function reopenHosted(scena: Scena): void {
 // `policy.places` lists the places a view may go to: `main`, `sidebar:left`,
 // `sidebar:right`, `panel:bottom`. A view in a container is in the place that
 // hosts the container; a window counts as `main`.
-
-const LEFT = 'sidebar:left';
 
 // The place a surface is in.
 export function placeOfSurface(scena: Scena, surface: SurfaceName): SurfaceName {
@@ -236,6 +312,11 @@ export function containerOfTab(key: string): SurfaceName | undefined {
 export function railView(scena: Scena, key: string): void {
   const container = `view:${key}`;
   placeView(scena, key, container);
+  // Its container may be hosted already, by a move or by its default place.
+  if (hostOf(scena, container) !== undefined) {
+    closeContainer(scena, container);
+    return;
+  }
   if (scena.commands.get(OPEN_SECTION)) void scena.commands.execute(OPEN_SECTION, { section: container });
 }
 

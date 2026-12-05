@@ -157,6 +157,9 @@ export function StackLayout({
   function onArrangeDragOver(e: ReactDragEvent<HTMLDivElement>): void {
     if (arriving() === null) return;
     e.preventDefault();
+    // The surface around the stack judges a tab by its own policy, and a
+    // container's tab goes to no surface but a host: its "none" would win.
+    e.stopPropagation();
     e.dataTransfer.dropEffect = 'move';
     const at = landing(e);
     if (arriveAt?.before !== at.before || arriveAt === null) setArriveAt(at);
