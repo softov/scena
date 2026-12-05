@@ -20,7 +20,7 @@ import { ContextMenu } from '../menu/ContextMenu.js';
 import { toggled } from './pane-ticks.js';
 import { RailAsTabs } from './rail-tabs.js';
 import { Bar, type BarEntry, type BarOrientation } from './Bar.js';
-import { closeContainer, containerMayGo, emptied, hostOf, mayGo, mergeContainer, placeView, railView, viewItems } from './merge.js';
+import { closeContainer, closeViews, containerClosable, containerMayGo, emptied, hostOf, mayGo, mergeContainer, placeView, railView, unhost, viewItems } from './merge.js';
 import { currentTabDrag, endTabDrag } from '../../react/surface-drop.js';
 import {
   currentRailItemDrag,
@@ -256,11 +256,30 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
     return mayGo(scena, tab.key, 'sidebar:left') ? tab.key : undefined;
   };
 
+  // A tab from the right sidebar or the panel on the middle third of an item
+  // merges into that item's container; anywhere else it goes home.
+  function tabInto(e: ReactDragEvent<HTMLDivElement>): string | undefined {
+    const wrap = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-rail-key]') : null;
+    const over = wrap ? byKey.get(wrap.dataset.railKey ?? '') : undefined;
+    const section = over ? sectionOf(over) : undefined;
+    if (!wrap || section === undefined || !middle(e, wrap)) return undefined;
+    const home = homeTab();
+    if (home !== undefined) return home !== section && containerMayGo(scena, home, section) ? section : undefined;
+    const alone = viewTab();
+    return alone !== undefined && mayGo(scena, alone, section) ? section : undefined;
+  }
+
   function onDragOver(e: ReactDragEvent<HTMLDivElement>): void {
     if (homeTab() !== undefined || viewTab() !== undefined) {
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = 'move';
+      hoverOpen(e);
+      const into = tabInto(e);
+      const key = into === undefined ? null : (live.find((m) => sectionOf(m) === into)?.key ?? null);
+      if (key === null) {
+        if (dropAt !== null) setDropAt(null);
+      } else if (dropAt?.key !== key || dropAt.zone !== 'into') setDropAt({ key, group: 'top', zone: 'into' });
       return;
     }
     if (!currentRailItemDrag() && !currentViewDrag()) return;
@@ -315,7 +334,14 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
     if (home !== undefined || alone !== undefined) {
       e.preventDefault();
       e.stopPropagation();
-      if (home !== undefined) closeContainer(scena, home);
+      const into = tabInto(e);
+      stopHover();
+      setDropAt(null);
+      if (into !== undefined && home !== undefined) {
+        mergeContainer(scena, home, into);
+        unhost(scena, home);
+      } else if (into !== undefined) placeView(scena, alone!, into);
+      else if (home !== undefined) closeContainer(scena, home);
       else railView(scena, alone!);
       endTabDrag();
       return;
@@ -331,7 +357,10 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
     const over = at.key === null ? undefined : byKey.get(at.key);
     if (view) {
       const to = at.zone === 'into' && over ? sectionOf(over) : scena.surfaces.homeOf(view.key);
-      if (to !== undefined) placeView(scena, view.key, to);
+      // A home hosted elsewhere, such as a right sidebar view's own container,
+      // stays there: the view becomes a container of its own here instead.
+      if (at.zone !== 'into' && (to === undefined || hostOf(scena, to) !== undefined)) railView(scena, view.key);
+      else if (to !== undefined) placeView(scena, view.key, to);
     } else if (item) {
       const to = over ? sectionOf(over) : undefined;
       if (at.zone === 'into' && item.section !== undefined && to !== undefined) mergeContainer(scena, item.section, to);
@@ -363,8 +392,14 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
       label: labelOf(m),
       content: renderMount(m) as ReactNode,
       secondary,
+      // A container of views a person moved here, which may all close, closes
+      // them, as their tabs' close did where they were.
+      ...(section !== undefined && containerClosable(scena, section) ? { onClose: () => closeViews(scena, section) } : {}),
       // The whole entry clicks: its label and its padding do what its icon does.
       onClick: (e) => {
+        // A click from an item's menu, drawn in a portal, reaches the entry
+        // through React but is not inside it: it must not click the item again.
+        if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
         if (e.target instanceof Element && e.target.closest('.oo-activity-item')) return;
         e.currentTarget.querySelector<HTMLElement>('.oo-activity-item')?.click();
       },

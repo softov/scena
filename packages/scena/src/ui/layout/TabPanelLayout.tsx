@@ -28,6 +28,7 @@ import { type TabDragPayload, writeTabDrag } from '../../sdk/tab-drag.js';
 import { dropHere, endTabDrag, judgeDrag, startTabDrag } from '../../react/surface-drop.js';
 import { droppedAt, endedOutside, openTabWindow } from '../../runtime/open-tab-window.js';
 import { useScena } from '../../react/ScenaProvider.js';
+import { tabClosable } from './merge.js';
 import { useOwnerDocument } from '../../react/OwnerDocument.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
 import { Divisor } from '../display/Divisor.js';
@@ -795,7 +796,7 @@ export function TabTitle({
         >
           {NAMED_GLYPH.pin}
         </span>
-      ) : m.policy.closable === false ? null : (
+      ) : !m || !tabClosable(scena, m) ? null : (
         <span
           className="close"
           onClick={(e) => {

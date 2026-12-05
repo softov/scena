@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -12,7 +13,7 @@ import { ContextMenu } from '../menu/ContextMenu.js';
 import { NAMED_GLYPH } from '../display/Icon.js';
 import { DropPreview, TabTitle } from './TabPanelLayout.js';
 import { type TabDragPayload, writeTabDrag } from '../../sdk/tab-drag.js';
-import { dropHere, endTabDrag, judgeDrag, startTabDrag } from '../../react/surface-drop.js';
+import { currentTabDrag, dropHere, endTabDrag, judgeDrag, startTabDrag } from '../../react/surface-drop.js';
 import { droppedAt, endedOutside, openTabWindow } from '../../runtime/open-tab-window.js';
 import { useOwnerDocument } from '../../react/OwnerDocument.js';
 import { useI18n } from '../../react/hooks/useI18n.js';
@@ -24,7 +25,8 @@ import { useHostDrops } from './host-drops.js';
 import { Bar, type BarEntry } from './Bar.js';
 import { resolveMountTitle, useMountTitle } from './MountTitle.js';
 import type { ResolvedMount } from '../../sdk/mount-surface.js';
-import { containerOfTab, moveToRows } from './merge.js';
+import { CONTAINER_HOSTS, containerMayGo, containerOfTab, hostOf, hostView, mayGo, mergeContainer, moveToRows, openContainer, placeView, tabClosable, unhost } from './merge.js';
+import { currentContainerDrag, currentRailItemDrag, currentViewDrag, endArrangeDrag } from '../../sdk/view-drag.js';
 
 // Tab strip + active mount. Tabs are draggable for reorder (HTML5 DnD).
 // Right-click on a tab opens slot `tab:context`. The [...] trailing button
@@ -38,6 +40,8 @@ import { containerOfTab, moveToRows } from './merge.js';
 // store, as the tab menu does, before the command runs.
 
 const DRAG_MIME = 'application/x-scena-tab-index';
+// How long a drag rests on a container's entry before it opens.
+const REST_OPEN_MS = 500;
 
 // The body's direction for each strip position. A vertical strip sits on the
 // surface's outer edge: the right sidebar's right, any other surface's left.
@@ -314,10 +318,105 @@ export function TabLayout({
           })}
     </>
   );
+  // ----- Containers on a host's bar -----
+  // On the right sidebar or the panel, a container's entry takes a container,
+  // an activity item or a view: on its middle third it merges into that
+  // container; before or after it, the arrival is a new entry there. A drag
+  // that rests on a container's entry opens it, so the drop can land between
+  // its views. A session's or a page's entry takes no merge.
+  const hosts = CONTAINER_HOSTS.includes(surface);
+  const [arrival, setArrival] = useState<{ key: string; zone: 'before' | 'after' | 'into' } | null>(null);
+  const rest = useRef<{ key: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const stopRest = (): void => {
+    if (rest.current) clearTimeout(rest.current.timer);
+    rest.current = null;
+  };
+  useEffect(() => stopRest, []);
+
+  // What a drag brings: a container from elsewhere, or a view.
+  function arriving(): { container: string } | { view: string } | null {
+    if (!hosts) return null;
+    const tab = currentTabDrag()?.key;
+    const fromTab = tab === undefined ? undefined : containerOfTab(tab);
+    const container = fromTab ?? currentRailItemDrag()?.section ?? currentContainerDrag()?.surface;
+    if (container !== undefined) return { container };
+    const view = currentViewDrag();
+    return view ? { view: view.key } : null;
+  }
+
+  // Where a drag over the entry `m` lands, by the third of it under the pointer.
+  function arrivalAt(e: ReactDragEvent<HTMLDivElement>, m: ResolvedMount): { zone: 'before' | 'after' | 'into'; what: { container: string } | { view: string } } | null {
+    const what = arriving();
+    if (what === null) return null;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const vertical = position === 'vertical';
+    const size = vertical ? rect.height : rect.width;
+    const at = size <= 0 ? 0.5 : ((vertical ? e.clientY - rect.top : e.clientX - rect.left) / size);
+    const target = containerOfTab(m.key);
+    const self = 'container' in what && what.container === target;
+    if (at > 1 / 3 && at < 2 / 3 && target !== undefined && !self) {
+      const may = 'container' in what ? containerMayGo(scena, what.container, target) : mayGo(scena, what.view, target);
+      return may ? { zone: 'into', what } : null;
+    }
+    // A tab of this strip reorders as a tab does.
+    if (currentTabDrag()?.surface === surface) return null;
+    const may = 'container' in what ? containerMayGo(scena, what.container, surface) : mayGo(scena, what.view, surface);
+    return may ? { zone: at < 0.5 ? 'before' : 'after', what } : null;
+  }
+
+  function onEntryDragOver(e: ReactDragEvent<HTMLDivElement>, m: ResolvedMount, idx: number): void {
+    const landed = arrivalAt(e, m);
+    if (landed === null) {
+      stopRest();
+      if (arrival !== null) setArrival(null);
+      onTabDragOver(e, idx);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (arrival?.key !== m.key || arrival.zone !== landed.zone) setArrival({ key: m.key, zone: landed.zone });
+    if (containerOfTab(m.key) === undefined || m === active || rest.current?.key === m.key) return;
+    stopRest();
+    rest.current = { key: m.key, timer: setTimeout(() => { rest.current = null; onActivate(m.key); }, REST_OPEN_MS) };
+  }
+
+  function onEntryDrop(e: ReactDragEvent<HTMLDivElement>, m: ResolvedMount, idx: number): void {
+    const landed = arrivalAt(e, m);
+    stopRest();
+    setArrival(null);
+    if (landed === null) {
+      onTabDrop(e, idx);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const { zone, what } = landed;
+    const target = containerOfTab(m.key);
+    if (zone === 'into' && target !== undefined) {
+      if ('container' in what) {
+        mergeContainer(scena, what.container, target);
+        if (hostOf(scena, what.container) !== undefined) unhost(scena, what.container);
+      } else placeView(scena, what.view, target);
+      onActivate(m.key);
+    } else {
+      const container = 'container' in what ? what.container : `view:${what.view}`;
+      if ('container' in what) openContainer(scena, what.container, surface);
+      else hostView(scena, what.view, surface);
+      const key = `container:${container}`;
+      const order = orderedMounts.map((one) => one.key).filter((k) => k !== key);
+      order.splice(zone === 'before' ? idx : idx + 1, 0, key);
+      const now = scena.layout.get().surfaces[surface];
+      scena.layout.setSurface(surface, { ...now, split: { ...now?.split, order } });
+    }
+    endArrangeDrag();
+    endTabDrag();
+  }
+
   function barEntry(m: ResolvedMount, idx: number): BarEntry {
     const icon = m.props?.icon ?? scena.components.get(m.component.component)?.props?.icon;
     const title = resolveMountTitle(scena, m);
-    const closable = !pinned.has(m.key) && m.policy.closable !== false;
+    const closable = !pinned.has(m.key) && tabClosable(scena, m);
     return {
       key: m.key,
       active: m === active,
@@ -332,11 +431,19 @@ export function TabLayout({
         draggable: true,
         'data-key': m.key,
         'data-drag-over': dragOverIdx === idx ? 'true' : undefined,
+        'data-drop': arrival?.key === m.key ? arrival.zone : undefined,
         onDragStart: (e) => onTabDragStart(e, idx),
-        onDragEnd: (e) => onTabDragEnd(e, m.key),
-        onDragOver: (e) => onTabDragOver(e, idx),
-        onDragLeave: onTabDragLeave,
-        onDrop: (e) => onTabDrop(e, idx),
+        onDragEnd: (e) => {
+          stopRest();
+          setArrival(null);
+          onTabDragEnd(e, m.key);
+        },
+        onDragOver: (e) => onEntryDragOver(e, m, idx),
+        onDragLeave: () => {
+          setArrival(null);
+          onTabDragLeave();
+        },
+        onDrop: (e) => onEntryDrop(e, m, idx),
         onContextMenu: (e) => onTabContextMenu(e, m.key, idx),
       },
     };

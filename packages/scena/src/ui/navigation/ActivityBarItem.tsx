@@ -144,7 +144,10 @@ export function ActivityBarItem({
   function handleClick(e: ReactMouseEvent<HTMLButtonElement>): void {
     if (menu) {
       // Beside the rail, level with the item; the popup keeps itself on screen.
-      const r = e.currentTarget.getBoundingClientRect();
+      // In a bar the item takes no box of its own (`display: contents`), so
+      // its rect is empty: the bar's entry around it is where it is drawn.
+      const box = e.currentTarget.closest('.oo-bar__entry') ?? e.currentTarget;
+      const r = box.getBoundingClientRect();
       setMenuAt({ x: r.right + 2, y: r.top });
       return;
     }
