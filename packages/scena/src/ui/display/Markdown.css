@@ -83,6 +83,9 @@
   border: 1px solid var(--oo-color-border);
   text-align: left;
   vertical-align: top;
+  /* The text's `anywhere` lets a column shrink until its words break letter by
+     letter; a cell breaks a word only when the word alone cannot fit. */
+  overflow-wrap: break-word;
 }
 .oo-markdown th {
   font-weight: 600;
