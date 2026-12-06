@@ -1,7 +1,7 @@
 ---
 title: Views go only where they may, and tabs move into containers
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-12-05
 revalidated: 2026-12-05
@@ -70,7 +70,7 @@ The files read and the patterns to reuse are the `refs` in the frontmatter, each
 ## Resume state
 
 - **Done so far:** the three tasks, 2026-12-05. `pnpm typecheck`, `pnpm test` and eslint pass.
-- **Next action:** Softov checks the moves and menus in ahpw.
+- **Next action:** none. Built and shipped in scena v0.10.0, released on 2026-12-05; [implemented.md](implemented.md) says what exists.
 - **Open questions:** none.
 - **Watch out for:** a right sidebar view in ahpw is mounted again when its setting changes; `placed` must still apply.
 

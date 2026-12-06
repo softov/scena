@@ -1,7 +1,7 @@
 ---
 title: Views and activity items move by a drag
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-12-04
 revalidated: 2026-12-04
@@ -91,7 +91,7 @@ drag view header onto rail -> place view at homeOf(view) -> its container has a 
 ## Resume state
 
 - **Done so far:** the three tasks, 2026-12-04. `pnpm typecheck`, `pnpm test` and eslint pass.
-- **Next action:** Softov checks the hover open, the drop between views and Manage's drag in ahpw.
+- **Next action:** none. Built and shipped in scena v0.10.0, released on 2026-12-05; [implemented.md](implemented.md) says what exists.
 - **Open questions:** none.
 - **Watch out for:** the rail's items are an app's components; the drag handlers sit on the rail's wrapper of each item, not in `ActivityBarItem`.
 
