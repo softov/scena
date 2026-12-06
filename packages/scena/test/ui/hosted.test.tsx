@@ -354,3 +354,45 @@ describe("a container's tab over a stack", () => {
   });
 });
 
+
+describe("a container's tab dropped on the panel", () => {
+  function arrange() {
+    const scena = setup();
+    registerBuiltinLayouts(scena);
+    scena.surfaces.mount({ surface: 'view:tools', key: 'tools', resource: { component: 'X' }, props: { title: 'Tools', icon: 'T' }, policy: { defaultPlace: 'sidebar:right' } });
+    scena.surfaces.open({ surface: 'panel:bottom', key: 'log', resource: { component: 'X' }, props: { title: 'Log' } });
+    const { container } = render(
+      <ScenaProvider scena={scena}>
+        <TabLayout surface="panel:bottom" mounts={scena.surfaces.listAt('panel:bottom')} state={{ visible: true }} setState={() => {}} renderMount={() => null} onActivate={() => {}} onClose={() => {}} onReorder={() => {}} />
+      </ScenaProvider>,
+    );
+    const payload = { key: containerKey('view:tools'), surface: 'sidebar:right' };
+    startTabDrag(payload);
+    const held = new Map([[TAB_DRAG_MIME, JSON.stringify(payload)]]);
+    const data = { ...transfer(), types: [TAB_DRAG_MIME], getData: (type: string) => held.get(type) ?? '' };
+    return { scena, container, data };
+  }
+
+  it('moves the container there, on its body, and it stays after the hosts are brought in line', async () => {
+    const { scena, container, data } = arrange();
+    expect(tabsAt(scena, 'sidebar:right')).toEqual([containerKey('view:tools')]);
+    const body = container.querySelector('.oo-layout--tab > div:last-child')!;
+    fireEvent.dragOver(body, { dataTransfer: data });
+    fireEvent.drop(body, { dataTransfer: data });
+    await tick();
+    expect(hostOf(scena, 'view:tools')).toBe('panel:bottom');
+    expect(tabsAt(scena, 'panel:bottom')).toEqual(['log', containerKey('view:tools')]);
+    expect(tabsAt(scena, 'sidebar:right')).toEqual([]);
+  });
+
+  it('moves the container there, before the tab it lands on', async () => {
+    const { scena, container, data } = arrange();
+    const tab = container.querySelector('.tab-bar__strip > *')!;
+    fireEvent.dragOver(tab, { dataTransfer: data });
+    fireEvent.drop(tab, { dataTransfer: data });
+    await tick();
+    expect(hostOf(scena, 'view:tools')).toBe('panel:bottom');
+    expect(scena.layout.get().surfaces['panel:bottom']?.split?.order).toEqual([containerKey('view:tools'), 'log']);
+    expect(tabsAt(scena, 'sidebar:right')).toEqual([]);
+  });
+});

@@ -1,13 +1,16 @@
 import { type DragEvent as ReactDragEvent, useState } from 'react';
 import type { SurfaceName } from '../../sdk/mount-surface.js';
 import { useScena } from '../../react/ScenaProvider.js';
+import type { Scena } from '../../sdk/scena.js';
+import { currentTabDrag } from '../../react/surface-drop.js';
 import {
   currentContainerDrag,
   currentRailItemDrag,
   currentViewDrag,
   endArrangeDrag,
 } from '../../sdk/view-drag.js';
-import { CONTAINER_HOSTS, containerMayGo, hostView, mayGo, openContainer } from './merge.js';
+import { CONTAINER_HOSTS, containerMayGo, containerOfTab, hostView, mayGo, openContainer } from './merge.js';
+import { orderedPanes } from './pane-ticks.js';
 
 // What a place that hosts containers, the right sidebar or the panel, takes:
 // an activity item or a container's title strip moves the container here, as a
@@ -61,4 +64,19 @@ export function useHostDrops(surface: SurfaceName): {
       },
     },
   };
+}
+
+// The views a drag brings to `surface`, a place of tabs such as main, which
+// takes views and no container: a view's header brings its view, and a
+// container's tab, strip or activity item brings each of its views, in their
+// order. Null when the drag brings none, or one of them may not go there.
+export function viewsArriving(scena: Scena, surface: SurfaceName): string[] | null {
+  const tab = currentTabDrag()?.key;
+  const container = (tab === undefined ? undefined : containerOfTab(tab)) ?? currentContainerDrag()?.surface ?? currentRailItemDrag()?.section;
+  if (container !== undefined) {
+    const views = orderedPanes(scena.surfaces.listAt(container), scena.layout.get().surfaces[container]?.split?.order).map((view) => view.key);
+    return views.length > 0 && views.every((key) => mayGo(scena, key, surface)) ? views : null;
+  }
+  const view = currentViewDrag();
+  return view !== null && mayGo(scena, view.key, surface) ? [view.key] : null;
 }
