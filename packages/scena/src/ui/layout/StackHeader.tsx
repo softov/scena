@@ -79,30 +79,14 @@ export function StackHeader({
           e.dataTransfer.effectAllowed = 'move';
         }}
         onDragEnd={endArrangeDrag}
-        style={{
-          flex: '0 0 auto',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: 'var(--oo-spacing-xs) var(--oo-spacing-sm)',
-          background: 'var(--oo-color-surface)',
-          borderBottom: '1px solid var(--oo-color-border)',
-          fontSize: 'var(--oo-font-size-xs)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.06em',
-          color: 'var(--oo-color-muted)',
-          userSelect: 'none',
-          minWidth: 0,
-          minHeight: 32,
-        }}
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <span className="oo-stack-container-header__label">
           {icon ? (
             <span className="oo-stack-container-header__icon" aria-hidden>{icon}</span>
           ) : null}
           <span className="oo-stack-container-header__title">{title}</span>
         </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+        <span className="oo-stack-container-header__actions">
         {actions.map((a) => (
           <HeaderAction
             key={a.command}
@@ -117,14 +101,6 @@ export function StackHeader({
           title={t('layout/togglePanes', 'Toggle panes')}
           aria-label={t('layout/togglePanes', 'Toggle panes')}
           onClick={openOverflowMenu}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--oo-color-muted)',
-            cursor: 'pointer',
-            font: 'inherit',
-            padding: '0 4px',
-          }}
         >{NAMED_GLYPH.moreHoriz}</button>
         </span>
       </div>

@@ -1,7 +1,7 @@
 ---
 title: The right sidebar holds containers
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-12-05
 revalidated: 2026-12-05
@@ -59,8 +59,8 @@ This is the scena part of step 2 in the brief *Views and their containers move b
 
 ## Resume state
 
-- **Done so far:** the three tasks, 2026-12-05. `pnpm test`, `tsc --noEmit` and eslint pass. `hostOf` and `containerKey` are exported from `@softov/scena/ui`. A view with no `into` drop on the activity bar becomes a container of its own there when its home is hosted elsewhere.
-- **Next action:** Softov checks the right sidebar in ahpw again, after task 04.
+- **Done so far:** the five tasks, 2026-12-05. `pnpm test`, `tsc --noEmit` and eslint pass. `hostOf` and `containerKey` are exported from `@softov/scena/ui`. A view with no `into` drop on the activity bar becomes a container of its own there when its home is hosted elsewhere.
+- **Next action:** none. Built and shipped in scena v0.10.0, released on 2026-12-05; [implemented.md](implemented.md) says what exists.
 - **Open questions:** none.
 - **Watch out for:** jsdom applies no `dropEffect`, so a test reads it to see a refusal. The saved layout loads after an app's first mounts; a default place is read, never written, until a person moves the container.
 

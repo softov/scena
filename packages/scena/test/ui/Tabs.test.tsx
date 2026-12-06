@@ -22,3 +22,30 @@ describe('Tabs', () => {
     expect(screen.getByRole('tabpanel').textContent).toBe('host panel');
   });
 });
+
+describe('Tabs wheel', () => {
+  function strip(scrollWidth: number) {
+    const { container } = render(<Tabs tabs={[{ title: 'A', child: 'a' }, { title: 'B', child: 'b' }]} />);
+    const el = container.querySelector<HTMLElement>('.oo-tabs__strip')!;
+    Object.defineProperty(el, 'scrollWidth', { value: scrollWidth });
+    Object.defineProperty(el, 'clientWidth', { value: 100 });
+    return el;
+  }
+  const wheel = (el: HTMLElement) => {
+    const event = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+  };
+
+  it('scrolls a strip wider than its place sideways, and not the page', () => {
+    const el = strip(500);
+    expect(wheel(el).defaultPrevented).toBe(true);
+    expect(el.scrollLeft).toBe(40);
+  });
+
+  it('leaves the wheel to the page when the strip fits', () => {
+    const el = strip(100);
+    expect(wheel(el).defaultPrevented).toBe(false);
+    expect(el.scrollLeft).toBe(0);
+  });
+});

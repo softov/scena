@@ -1,7 +1,7 @@
 ---
 title: One bar draws both sidebars
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-12-05
 revalidated: 2026-12-05
@@ -50,7 +50,7 @@ The next step, the right sidebar as a host of containers, builds on it.
 ## Resume state
 
 - **Done so far:** the three tasks, 2026-12-05. `pnpm typecheck`, `pnpm test` and eslint pass.
-- **Next action:** none. Softov checked both bars in ahpw on 2026-12-05: "1 its working".
+- **Next action:** none. Built and shipped in scena v0.10.0, released on 2026-12-05; [implemented.md](implemented.md) says what exists.
 - **Open questions:** none.
 - **Watch out for:** an activity item draws its own icon and badges. In an entry it takes no box, so it lines up as a tab's icon does.
 
