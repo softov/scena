@@ -7,7 +7,8 @@
   gap: var(--oo-spacing-sm);
   padding: var(--oo-spacing-xs) var(--oo-spacing-sm);
   border-bottom: 1px solid var(--oo-color-border);
-  background: var(--oo-color-surface);
+  /* No background of its own: it sits on its surface. A theme gives one with --oo-toolbar-bg. */
+  background: var(--oo-toolbar-bg, transparent);
   color: inherit;
   font-size: var(--oo-font-size-sm);
   flex: 0 0 auto;
