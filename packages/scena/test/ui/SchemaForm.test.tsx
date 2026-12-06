@@ -648,6 +648,64 @@ describe('SchemaForm', () => {
     });
   });
 
+  describe('unions', () => {
+    const REFERENCE = (keyword: string) => ({
+      type: 'object',
+      properties: { [keyword]: { type: 'string' } },
+      required: [keyword],
+      additionalProperties: false as const,
+    });
+    // A field whose first branch is an object, as a Claude model source's key is.
+    const SOURCE = {
+      type: 'object',
+      properties: {
+        fetch: { type: 'string' },
+        key: { oneOf: [REFERENCE('fromEnv'), { type: 'string' }] },
+      },
+    };
+
+    it('draws a field that is only a union as a picker, even with an object first', () => {
+      render(<SchemaForm schema={SOURCE} defaultValue={{ fetch: 'https://a', key: { fromEnv: 'MY_KEY' } }} jsonTextRoot={false} />);
+      expect(screen.queryByText('No parameters defined.')).toBeNull();
+      const picker = screen.getByRole('combobox') as HTMLSelectElement;
+      expect(Array.from(picker.options, (one) => one.textContent)).toEqual(['{ fromEnv }', 'string']);
+      expect(picker.selectedOptions[0]?.textContent).toBe('{ fromEnv }');
+      expect(screen.getByText('object | string')).toBeTruthy();
+      expect((screen.getByDisplayValue('MY_KEY') as HTMLInputElement).value).toBe('MY_KEY');
+    });
+
+    it('writes the branch a person picks', () => {
+      const seen: Record<string, unknown>[] = [];
+      render(<SchemaForm schema={SOURCE} defaultValue={{ fetch: 'https://a', key: 'sk-1' }} onChange={(next) => seen.push(next)} jsonTextRoot={false} />);
+      const picker = screen.getByRole('combobox') as HTMLSelectElement;
+      expect(picker.selectedOptions[0]?.textContent).toBe('string');
+      fireEvent.change(screen.getByDisplayValue('sk-1'), { target: { value: 'sk-2' } });
+      expect(seen.at(-1)).toEqual({ fetch: 'https://a', key: 'sk-2' });
+    });
+
+    it('keeps a section for an object that names its own fields beside a union', () => {
+      render(
+        <SchemaForm
+          schema={{
+            type: 'object',
+            properties: {
+              endpoint: {
+                type: 'object',
+                title: 'Endpoint',
+                properties: { url: { type: 'string', title: 'URL' } },
+                oneOf: [{ required: ['url'] }, { properties: { url: { const: '' } } }],
+              },
+            },
+          }}
+          defaultValue={{ endpoint: { url: 'https://a' } }}
+          jsonTextRoot={false}
+        />,
+      );
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect((screen.getByDisplayValue('https://a') as HTMLInputElement).value).toBe('https://a');
+    });
+  });
+
   describe('read-only', () => {
     it('shows a read-only string with a lock, and takes no change', () => {
       const changes: unknown[] = [];

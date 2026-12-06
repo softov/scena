@@ -288,6 +288,13 @@ export function SchemaForm({
 
     const type = effectiveType(field);
     const isEnum = (field.enum?.length ?? 0) > 0 || (field['x-enumOptions']?.length ?? 0) > 0;
+    // A union that says nothing of its own shape is only its branches: its
+    // type is its first branch's, which is not a shape to draw a section of.
+    const onlyUnion =
+      field.type === undefined &&
+      field.properties === undefined &&
+      mapValueSchema(field) === undefined &&
+      normalizeUnionOptions(field).length > 0;
     const locked = readOnly === true || field.readOnly === true;
     // A locked field takes no change, whatever its control reports.
     const set = (next: unknown) => {
@@ -298,12 +305,13 @@ export function SchemaForm({
       hint: cleanDescription(field.description),
       required: requiredSet.has(key),
       error: errors?.[key] ?? problemOf(key, field),
-      typeTag: isEnum ? 'enum' : type,
+      // A union is tagged with each of its branches' types, not its first one's.
+      typeTag: isEnum ? 'enum' : onlyUnion ? [...new Set(normalizeUnionOptions(field).map(effectiveType))].join(' | ') : type,
     };
     const childNamespace = namespace ? `${namespace}_${key}` : undefined;
 
     // Object → a titled section with a nested form (its fields carry labels).
-    if (type === 'object' && !isEnum && !hasFormatRenderer(field, formatRenderers)) {
+    if (type === 'object' && !isEnum && !onlyUnion && !hasFormatRenderer(field, formatRenderers)) {
       return (
         <FormSection key={key} title={meta.label ?? key} {...(meta.hint ? { description: meta.hint } : {})}>
           <SchemaForm
