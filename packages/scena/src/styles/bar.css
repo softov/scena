@@ -83,9 +83,10 @@
   align-items: center;
 }
 
+/* No background of its own: it sits on its surface. A theme gives one with --oo-tabbar-bg. */
 .tab-bar {
   display: flex;
-  background: var(--oo-color-surface);
+  background: var(--oo-tabbar-bg, transparent);
   border-bottom: 1px solid var(--oo-color-border);
   font-size: var(--oo-font-size-xs);
   min-width: 0;
