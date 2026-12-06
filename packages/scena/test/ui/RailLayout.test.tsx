@@ -78,6 +78,20 @@ describe('RailLayout menu', () => {
   });
 });
 
+describe('RailLayout items shown elsewhere', () => {
+  it('draws no item the app shows elsewhere, nor its tick, and keeps the hidden list apart', () => {
+    const { container, setState } = setup({ rail: { away: ['folders', 'manage'] } });
+    expect(container.querySelector('[data-key="folders"]')).toBeNull();
+    // Away is the app's: even an item that may not hide leaves.
+    expect(container.querySelector('[data-key="manage"]')).toBeNull();
+    expect(container.querySelector('[data-key="sessions"]')).not.toBeNull();
+    fireEvent.contextMenu(container.querySelector<HTMLElement>('.oo-layout--rail')!);
+    expect(titles().some((t) => t.includes('Label folders'))).toBe(false);
+    fireEvent.click(rows().find((row) => row.textContent?.includes('Label sessions'))!);
+    expect(setState).toHaveBeenCalledWith({ rail: { away: ['folders', 'manage'], hidden: ['sessions'] } });
+  });
+});
+
 describe('RailLayout clicks', () => {
   it("a click in an item's menu, drawn in a portal, does not click the item again", () => {
     const clicks: string[] = [];

@@ -174,6 +174,9 @@ export interface SurfaceLayoutState {
     // Whether each item shows its label beside its icon.
     labels?: boolean;
     hidden?: string[];
+    // The items an app shows somewhere else, such as a floating button: not
+    // drawn and not in the menu's ticks, apart from the items a person hides.
+    away?: string[];
     // Every item key in the order a person left them by a drag. A key that is
     // missing keeps its mount-order place.
     order?: string[];
