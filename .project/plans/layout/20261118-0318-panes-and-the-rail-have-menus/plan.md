@@ -1,7 +1,7 @@
 ---
 title: Panes and the activity bar have their own menus
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-11-18
 revalidated: 2026-11-18
@@ -118,7 +118,7 @@ pane header              stack background        activity bar
 ## Resume state
 
 - **Done so far:** both tasks, on the branch `layout/20261118-0318-panes-and-the-rail-have-menus`. `pnpm typecheck`, `pnpm test` and eslint pass. Softov checked both menus in ahpw with `AHPW_SCENA` on 2026-12-04.
-- **Next action:** Softov checks the five changes of 2026-12-04 in ahpw, then write `implemented.md`. No release yet: Softov wants more of ahpw's views brief built and checked first.
+- **Next action:** none. The menus shipped in v0.10.0; [implemented.md](implemented.md) says what was built.
 - **Open questions:** none.
 - **Watch out for:** the background handler fires only when the target is the stack itself. Keep that check, or a pane's body opens the background menu. A scena release is tagged only after Softov validates it.
 
