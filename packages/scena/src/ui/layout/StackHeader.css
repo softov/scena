@@ -1,6 +1,6 @@
 /* A stack's strip: the container's title over its panes. No background of its
  * own, so it sits on its surface; a theme gives it one if it wants. A drag of
- * the strip moves the container, so it shows a pointer. */
+ * the strip moves the container, so it shows a grab. */
 .oo-stack-container-header {
   flex: 0 0 auto;
   display: flex;
@@ -18,7 +18,7 @@
 }
 
 .oo-stack-container-header[draggable='true'] {
-  cursor: pointer;
+  cursor: grab;
 }
 
 .oo-stack-container-header__label,
@@ -42,4 +42,41 @@
   color: var(--oo-color-muted);
   font: inherit;
   cursor: pointer;
+}
+
+/* A pane's header in a stack: its title, which folds the pane on a click and
+ * moves it on a drag, so it shows a grab. No background of its own either. */
+.oo-stack-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--oo-spacing-xs) var(--oo-spacing-sm);
+  font-size: var(--oo-font-size-xs);
+  text-transform: uppercase;
+  color: var(--oo-color-muted);
+  user-select: none;
+  cursor: grab;
+}
+
+.oo-stack-header__label,
+.oo-stack-header__actions {
+  display: inline-flex;
+  align-items: center;
+}
+
+.oo-stack-header__label {
+  gap: 6px;
+}
+
+.oo-stack-header__actions {
+  gap: 2px;
+}
+
+.oo-stack-header__close {
+  cursor: pointer;
+}
+
+.oo-stack-container-header[draggable='true']:active,
+.oo-stack-header:active {
+  cursor: grabbing;
 }
