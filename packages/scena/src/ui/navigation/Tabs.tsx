@@ -1,4 +1,5 @@
-import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useSidewaysWheel } from '../../react/hooks/useSidewaysWheel.js';
 import { useWriteBack } from '../../react/mount-context.js';
 import { weightStyle } from '../_utils.js';
 // a2ui v0.10: required `tabs[]` where each entry is `{ title, child }`.
@@ -67,9 +68,13 @@ export function Tabs({ tabs = [], value, defaultValue, onChange, weight, style }
     ...style,
   };
 
+  // A strip wider than its place scrolls sideways with the wheel.
+  const strip = useRef<HTMLDivElement>(null);
+  useSidewaysWheel(strip);
+
   return (
     <div className="oo-tabs" style={inlineStyle}>
-      <div className="oo-tabs__strip" role="tablist">
+      <div className="oo-tabs__strip" role="tablist" ref={strip}>
         {tabs.map((t, i) => {
           const title = tabTitle(t);
           return (

@@ -27,6 +27,7 @@ import { resolveMountTitle, useMountTitle } from './MountTitle.js';
 import type { ResolvedMount } from '../../sdk/mount-surface.js';
 import { CONTAINER_HOSTS, containerMayGo, containerOfTab, hostOf, hostView, mayGo, mergeContainer, moveToRows, openContainer, placeView, tabClosable, unhost } from './merge.js';
 import { currentContainerDrag, currentRailItemDrag, currentViewDrag, endArrangeDrag } from '../../sdk/view-drag.js';
+import { useSidewaysWheel } from '../../react/hooks/useSidewaysWheel.js';
 
 // Tab strip + active mount. Tabs are draggable for reorder (HTML5 DnD).
 // Right-click on a tab opens slot `tab:context`. The [...] trailing button
@@ -141,21 +142,9 @@ export function TabLayout({
   const [groupMenu, setGroupMenu] = useState<{ x: number; y: number } | null>(null);
   const [bgMenu, setBgMenu] = useState<{ x: number; y: number } | null>(null);
 
-  // Vertical wheel → horizontal scroll on the tab strip. Native listener
-  // (not React's onWheel) so we can preventDefault — React's synthetic wheel
-  // is passive and would let the page scroll vertically instead.
+  // The wheel scrolls the tab strip sideways.
   const tabsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = tabsRef.current;
-    if (!el) return;
-    function onWheel(e: WheelEvent) {
-      if (e.deltaY === 0) return;
-      e.preventDefault();
-      el!.scrollLeft += e.deltaY;
-    }
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  useSidewaysWheel(tabsRef);
 
   function onTabContextMenu(
     e: ReactMouseEvent<HTMLDivElement>,
