@@ -356,21 +356,8 @@ export function StackLayout({
                 onDrop={(e) => onHeaderDrop(e, idx)}
                 onClick={() => toggleCollapsed(mount.key)}
                 onContextMenu={(e) => onSectionContextMenu(e, mount.key, idx)}
-                style={{
-                  cursor: 'grab',
-                  padding:
-                    'var(--oo-spacing-xs) var(--oo-spacing-sm)',
-                  background: 'var(--oo-color-surface)',
-                  fontSize: 'var(--oo-font-size-xs)',
-                  textTransform: 'uppercase',
-                  color: 'var(--oo-color-muted)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  userSelect: 'none',
-                }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span className="oo-stack-header__label">
                   <span aria-hidden>{isCollapsed ? '▶' : '▼'}</span>
                   <MountTitle
                     mount={mount}
@@ -379,10 +366,10 @@ export function StackLayout({
                     titleClassName="oo-stack-section__title"
                   />
                 </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                <span className="oo-stack-header__actions">
                   {actions.length > 0 ? (
                     // Its own clicks: a button press must not also fold the pane.
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }} onClick={(e) => e.stopPropagation()}>
+                    <span className="oo-stack-header__actions" onClick={(e) => e.stopPropagation()}>
                       {actions.map((a) => (
                         <HeaderAction
                           key={a.command}
@@ -399,8 +386,8 @@ export function StackLayout({
                         e.stopPropagation();
                         onClose(mount.key);
                       }}
+                      className="oo-stack-header__close"
                       title={t('common/close', 'Close')}
-                      style={{ cursor: 'pointer' }}
                     >
                       {NAMED_GLYPH.closePanel}
                     </span>
