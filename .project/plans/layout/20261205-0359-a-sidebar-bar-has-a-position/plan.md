@@ -1,7 +1,7 @@
 ---
 title: A sidebar's bar has a position and labels
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-12-05
 revalidated: 2026-12-05
@@ -49,7 +49,7 @@ The left sidebar's bar is the activity bar; the right sidebar's is its tab strip
 ## Resume state
 
 - **Done so far:** task 01, 2026-12-05. `pnpm typecheck`, `pnpm test` and eslint pass.
-- **Next action:** Softov checks the positions and labels in ahpw.
+- **Next action:** none. Built and shipped in scena v0.10.0, released on 2026-12-05; [implemented.md](implemented.md) says what exists.
 - **Open questions:** none.
 - **Watch out for:** the rail's `bar` presentation pins it to the window's bottom edge. Inside the sidebar, inline style keeps it in the flow.
 
