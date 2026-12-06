@@ -1,7 +1,7 @@
 ---
 title: A read-only field is locked
 domain: forms
-status: active
+status: built
 priority: medium
 created: 2026-11-30
 revalidated: 2026-11-30
@@ -84,8 +84,8 @@ schema field readOnly -> SchemaControl -> TextField readOnly / CheckBox disabled
 
 ## Resume state
 
-- **Done so far:** task 01 on 2026-11-30. [implemented.md](implemented.md) says what was built.
-- **Next action:** Softov reviews the PR, then the 0.9.3 release on his word.
+- **Done so far:** task 01 on 2026-11-30, merged in scena PR #33 and released in v0.9.3. Softov closed the plan on 2026-12-06. [implemented.md](implemented.md) says what was built.
+- **Next action:** none.
 - **Open questions:** none.
 - **Watch out for:** the union picker and a format renderer get the lock too; a format renderer receives `field`, so it reads `field.readOnly` itself.
 
