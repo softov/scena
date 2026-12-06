@@ -1,7 +1,7 @@
 ---
 title: A container is a surface
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-12-04
 revalidated: 2026-12-04
@@ -111,7 +111,7 @@ sidebar:left (layout: containers, section: "ahp:folders")
 ## Resume state
 
 - **Done so far:** the three tasks, on the branch `layout/20261118-0318-panes-and-the-rail-have-menus`, 2026-12-04. `pnpm typecheck`, `pnpm test` and eslint pass.
-- **Next action:** build ahpw's [`shell/20261204-0956-sections-become-containers`](file:///github/ahpw/.project/plans/shell/20261204-0956-sections-become-containers/plan.md), then check this plan in ahpw.
+- **Next action:** none. Built and shipped in scena v0.10.0, released on 2026-12-05; [implemented.md](implemented.md) says what exists.
 - **Open questions:** none.
 - **Watch out for:** a saved layout loads after the first mounts. Test `placed` with a layout that loads late, not only one passed at creation.
 

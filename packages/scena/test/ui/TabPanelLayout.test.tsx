@@ -6,6 +6,10 @@ import { ScenaProvider } from '../../src/react/ScenaProvider.js';
 import { useLayout } from '../../src/react/hooks/useLayout.js';
 import { useMounts } from '../../src/react/hooks/useMounts.js';
 import { TabPanelLayout } from '../../src/ui/layout/TabPanelLayout.js';
+import { TabLayout } from '../../src/ui/layout/TabLayout.js';
+import { containerKey, hostOf } from '../../src/ui/layout/merge.js';
+import { registerBuiltinLayouts } from '../../src/ui/layout/register.js';
+import { endArrangeDrag, startViewDrag } from '../../src/sdk/view-drag.js';
 import { collectLeaves } from '../../src/sdk/tab-panel.js';
 import { TAB_DRAG_MIME, type TabDragPayload } from '../../src/sdk/tab-drag.js';
 import { endTabDrag, startOpenDrag, startTabDrag } from '../../src/react/surface-drop.js';
@@ -15,6 +19,7 @@ import type { SurfaceName } from '../../src/sdk/mount-surface.js';
 afterEach(() => {
   cleanup();
   endTabDrag();
+  endArrangeDrag();
 });
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => {};
@@ -290,5 +295,74 @@ describe('TabPanelLayout takes a tab from another surface', () => {
       expect(keysOn(scena, 'sidebar:right')).not.toContain('x');
       expect(leavesOf(tree(scena, 'main'))[0]?.tabs).toEqual(['a', 'b', 'x']);
     });
+  });
+});
+
+describe('main takes a view of a container', () => {
+  function arrange() {
+    const scena = createScena();
+    current = scena;
+    scena.surfaces.open({ surface: 'main', key: 'a', resource: { component: 'Page' }, props: { title: 'a' } });
+    scena.surfaces.mount({ surface: 'view:browser', key: 'browser', resource: { component: 'Page' }, props: { title: 'Browser' }, policy: { places: ['main', 'sidebar:right', 'panel:bottom'], defaultPlace: 'sidebar:right' } });
+    scena.layout.setSurface('main', { visible: true, layout: 'tab-panel' });
+    // As an app: the hosts follow the views, so an emptied container's tab leaves.
+    registerBuiltinLayouts(scena);
+    function Right() {
+      const layout = useLayout();
+      const mounts = useMounts('sidebar:right');
+      return (
+        <div data-testid="sidebar:right">
+          <TabLayout surface="sidebar:right" mounts={mounts} state={layout.surfaces['sidebar:right'] ?? { visible: true }} setState={() => {}} renderMount={() => null} onActivate={() => {}} onClose={() => {}} onReorder={() => {}} />
+        </div>
+      );
+    }
+    render(
+      <ScenaProvider scena={scena}>
+        <Surface surface="main" />
+        <Right />
+      </ScenaProvider>,
+    );
+    const el = body('main');
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    return { scena, el };
+  }
+  const tick = () => new Promise<void>((done) => setTimeout(done, 0));
+
+  it("takes a container's tab as its view's tab, where it is dropped, and the emptied tab leaves", async () => {
+    const { scena, el } = arrange();
+    expect(keysOn(scena, 'sidebar:right')).toEqual([containerKey('view:browser')]);
+    const data = dragFrom({ surface: 'sidebar:right', key: containerKey('view:browser') });
+    const over = createEvent.dragOver(el, { dataTransfer: data });
+    Object.defineProperty(over, 'clientX', { value: 95 });
+    Object.defineProperty(over, 'clientY', { value: 50 });
+    act(() => {
+      fireEvent(el, over);
+    });
+    expect(data.dropEffect).toBe('move');
+    act(() => {
+      dropAt(el, 95, 50, data);
+    });
+    await act(tick);
+    expect(keysOn(scena, 'main')).toContain('browser');
+    expect(leavesOf(tree(scena, 'main')).map((l) => l.tabs)).toEqual([['a'], ['browser']]);
+    expect(keysOn(scena, 'sidebar:right')).toEqual([]);
+  });
+
+  it("takes a view's header, and the view's tab dropped back on the right sidebar is its container again", async () => {
+    const { scena, el } = arrange();
+    startViewDrag({ setData: () => {}, getData: () => '', types: [] } as never, { key: 'browser', surface: 'view:browser' });
+    act(() => {
+      dropAt(el, 50, 50, { types: [], getData: () => '', setData: () => {}, dropEffect: 'move' });
+    });
+    await act(tick);
+    expect(leavesOf(tree(scena, 'main'))[0]?.tabs).toEqual(['a', 'browser']);
+    const strip = screen.getByTestId('sidebar:right').querySelector<HTMLElement>('.oo-layout--tab > div:last-child')!;
+    act(() => {
+      fireEvent.drop(strip, { dataTransfer: dragFrom({ surface: 'main', key: 'browser' }) });
+    });
+    await act(tick);
+    expect(keysOn(scena, 'main')).not.toContain('browser');
+    expect(hostOf(scena, 'view:browser')).toBe('sidebar:right');
+    expect(keysOn(scena, 'sidebar:right')).toEqual([containerKey('view:browser')]);
   });
 });

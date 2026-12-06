@@ -29,6 +29,8 @@ import { dropHere, endTabDrag, judgeDrag, startTabDrag } from '../../react/surfa
 import { droppedAt, endedOutside, openTabWindow } from '../../runtime/open-tab-window.js';
 import { useScena } from '../../react/ScenaProvider.js';
 import { tabClosable } from './merge.js';
+import { viewsArriving } from './host-drops.js';
+import { endArrangeDrag } from '../../sdk/view-drag.js';
 import { useOwnerDocument } from '../../react/OwnerDocument.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
 import { Divisor } from '../display/Divisor.js';
@@ -40,6 +42,7 @@ import { useStore } from '../../react/hooks/useStore.js';
 import { FOCUSED_MOUNT_PATH } from '../../sdk/mount-surface.js';
 import type { BindingPath } from '../../sdk/component-graph.js';
 import { mountStyle } from './mount-style.js';
+import { useSidewaysWheel } from '../../react/hooks/useSidewaysWheel.js';
 
 // Multi-group tabs. Recursive binary tree: a leaf is one Tab strip; a split
 // holds two children with a draggable divider. Drag a tab onto another
@@ -111,21 +114,8 @@ function GroupPanel({ leaf, ctx }: { leaf: TabPanelLeaf; ctx: TabPanelContext })
   const bodyRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
 
-  // Vertical wheel → horizontal scroll on the leaf's tab strip. Native
-  // listener (not React's onWheel) so we can preventDefault — React's
-  // synthetic wheel is passive and would scroll the surrounding page
-  // vertically instead. Same pattern as packages/web's TabBar.
-  useEffect(() => {
-    const el = tabsRef.current;
-    if (!el) return;
-    function onWheel(e: WheelEvent) {
-      if (e.deltaY === 0) return;
-      e.preventDefault();
-      el!.scrollLeft += e.deltaY;
-    }
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  // The wheel scrolls the leaf's tab strip sideways.
+  useSidewaysWheel(tabsRef);
 
   // Drop-preview cleanup. Two HTML5 DnD quirks bite here:
   //   1) `dragleave` fires when the cursor enters a CHILD of the body
@@ -184,6 +174,8 @@ function GroupPanel({ leaf, ctx }: { leaf: TabPanelLeaf; ctx: TabPanelContext })
   // A refused drag gets `dropEffect: none` and no preventDefault, so the
   // browser shows it cannot land and no drop fires.
   function takesDrag(e: ReactDragEvent<HTMLDivElement>): boolean {
+    // A view, or the views of a container, that may come here.
+    if (viewsArriving(scena, ctx.surface) !== null) return true;
     const judged = judgeDrag(scena, e.dataTransfer.types, ctx.surface);
     if (judged === 'take') return true;
     if (judged === 'refuse') {
@@ -214,6 +206,7 @@ function GroupPanel({ leaf, ctx }: { leaf: TabPanelLeaf; ctx: TabPanelContext })
     e.preventDefault();
     e.stopPropagation();
     setDragOverTab(null);
+    if (takeViews((tree, key) => placeTab(tree, key, leaf.id, toIdx))) return;
     // A tab from another surface, or a list row: placed at this index.
     const landed = dropHere(scena, e.dataTransfer, ctx.surface, (key) => {
       const tree = placeTab(ctx.tree, key, leaf.id, toIdx);
@@ -223,6 +216,28 @@ function GroupPanel({ leaf, ctx }: { leaf: TabPanelLeaf; ctx: TabPanelContext })
     const payload = readPayload(e);
     if (!payload) return;
     insertTab(ctx, payload, leaf.id, toIdx);
+  }
+
+  // Brings the views a drag carries here as tabs: the first where `first`
+  // puts it, the others after it in its group. False when it carries none.
+  function takeViews(first: (tree: TabPanelNode, key: string) => TabPanelNode | null): boolean {
+    const views = viewsArriving(scena, ctx.surface);
+    if (views === null || views.length === 0) return false;
+    endArrangeDrag();
+    endTabDrag();
+    for (const key of views) scena.surfaces.place(key, ctx.surface);
+    const [head, ...rest] = views as [string, ...string[]];
+    let tree = first(scena.layout.get().surfaces[ctx.surface]?.tabPanel?.tree ?? ctx.tree, head);
+    if (tree === null) return true;
+    for (const key of rest) {
+      const leaves: TabPanelLeaf[] = [];
+      collectLeaves(tree, leaves);
+      const group = leaves.find((one) => one.tabs.includes(head));
+      if (group !== undefined) tree = placeTab(tree, key, group.id, group.tabs.length) ?? tree;
+    }
+    scena.layout.setSurface(ctx.surface, { tabPanel: { tree } });
+    scena.surfaces.focus(head);
+    return true;
   }
 
   // ----- Body 5-zone drop -----
@@ -264,6 +279,7 @@ function GroupPanel({ leaf, ctx }: { leaf: TabPanelLeaf; ctx: TabPanelContext })
     e.stopPropagation();
     const z = computeZone(e);
     setZone(null);
+    if (z !== null && takeViews((tree, key) => (z === 'center' ? placeTab(tree, key, leaf.id, leaf.tabs.length) : splitAt(tree, key, leaf.id, z)))) return;
     // A tab from another surface, or a list row: joins or splits the group.
     const landed = z !== null && dropHere(scena, e.dataTransfer, ctx.surface, (key) => {
       const tree = z === 'center'

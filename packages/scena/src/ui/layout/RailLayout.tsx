@@ -131,7 +131,10 @@ export function RailLayout({ surface, mounts, state, setState, renderMount, pres
 
   // A container a person emptied has nothing to open, and one moved to the
   // right sidebar or the panel shows there, so neither item is drawn.
+  // An item the app shows elsewhere, as `rail.away` lists it, is not drawn either.
+  const away = new Set(state.rail?.away ?? []);
   const live = [...mounts, ...viewItems(scena)].filter((m) => {
+    if (away.has(m.key)) return false;
     const section = sectionOf(m);
     return section === undefined || (!emptied(scena, section) && hostOf(scena, section) === undefined);
   });

@@ -1,7 +1,7 @@
 ---
 title: A container moves to the right sidebar or the panel
 domain: layout
-status: active
+status: built
 priority: medium
 created: 2026-12-05
 revalidated: 2026-12-05
@@ -94,7 +94,7 @@ drag tab container:c -> drop on the activity bar -> closeContainer(c) -> hosted[
 ## Resume state
 
 - **Done so far:** the three tasks, 2026-12-05. `pnpm typecheck`, `pnpm test` and eslint pass.
-- **Next action:** Softov checks the moves in ahpw, as *Final verification checklist* says.
+- **Next action:** none. Built and shipped in scena v0.10.0, released on 2026-12-05; [implemented.md](implemented.md) says what exists.
 - **Open questions:** none.
 - **Watch out for:** a container moved away from the left sidebar must not stay drawn there too.
 

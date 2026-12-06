@@ -1,6 +1,7 @@
 import { type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, useEffect, useRef } from 'react';
 import { NAMED_GLYPH } from '../display/Icon.js';
 import { translate } from '../../core/i18n/registry.js';
+import { useSidewaysWheel } from '../../react/hooks/useSidewaysWheel.js';
 
 // One bar for both sidebars, as VS Code's activity bar and a side bar's
 // title strip are one thing drawn two ways. Vertical, it is a column of icons
@@ -49,19 +50,8 @@ export function Bar({ entries, orientation, side, labels, className, rootProps, 
   const ownScroll = useRef<HTMLDivElement>(null);
   const scroll = (scrollRef as { current: HTMLDivElement | null } | null | undefined) ?? ownScroll;
 
-  // A strip scrolls sideways with the wheel, as a tab strip does. A native
-  // listener, so it can stop the page from scrolling instead.
-  useEffect(() => {
-    const el = scroll.current;
-    if (!el || vertical) return undefined;
-    const onWheel = (e: WheelEvent): void => {
-      if (e.deltaY === 0) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [scroll, vertical]);
+  // A strip scrolls sideways with the wheel, as a tab strip does.
+  useSidewaysWheel(scroll, vertical);
 
   // The active entry scrolls into view when it changes; the bar alone scrolls.
   const activeKey = entries.find((entry) => entry.active)?.key;
