@@ -12,7 +12,7 @@ import { useScena } from '../../react/ScenaProvider.js';
 import { ContextMenu } from '../menu/ContextMenu.js';
 import { NAMED_GLYPH } from '../display/Icon.js';
 import { DropPreview, TabTitle } from './TabPanelLayout.js';
-import { type TabDragPayload, writeTabDrag } from '../../sdk/tab-drag.js';
+import { readTabDrag, type TabDragPayload, writeTabDrag } from '../../sdk/tab-drag.js';
 import { currentTabDrag, dropHere, endTabDrag, judgeDrag, startTabDrag } from '../../react/surface-drop.js';
 import { droppedAt, endedOutside, openTabWindow } from '../../runtime/open-tab-window.js';
 import { useOwnerDocument } from '../../react/OwnerDocument.js';
@@ -25,7 +25,7 @@ import { useHostDrops } from './host-drops.js';
 import { Bar, type BarEntry } from './Bar.js';
 import { resolveMountTitle, useMountTitle } from './MountTitle.js';
 import type { ResolvedMount } from '../../sdk/mount-surface.js';
-import { CONTAINER_HOSTS, containerMayGo, containerOfTab, hostOf, hostView, mayGo, mergeContainer, moveToRows, openContainer, placeView, tabClosable, unhost } from './merge.js';
+import { CONTAINER_HOSTS, containerKey, containerMayGo, containerOfTab, hostOf, hostView, mayGo, mergeContainer, moveToRows, openContainer, placeView, tabClosable, unhost } from './merge.js';
 import { currentContainerDrag, currentRailItemDrag, currentViewDrag, endArrangeDrag } from '../../sdk/view-drag.js';
 import { useSidewaysWheel } from '../../react/hooks/useSidewaysWheel.js';
 
@@ -192,12 +192,31 @@ export function TabLayout({
 
   // Lands a tab from another surface, or a list row, at `toIdx` of this
   // strip. False for a drop from this strip, which the index reorder handles.
+  // A container's tab from another host moves its container here, so where
+  // it is hosted follows; moved as a plain tab, the hosts would close it. A
+  // view's tab from main comes back as a container of its own.
   function takeForeign(e: ReactDragEvent<HTMLDivElement>, toIdx: number): boolean {
-    return dropHere(scena, e.dataTransfer, surface, (key) => {
+    const orderWith = (key: string): string[] => {
       const order = orderedMounts.map((m) => m.key).filter((k) => k !== key);
       order.splice(Math.max(0, Math.min(toIdx, order.length)), 0, key);
-      return { split: { ...state.split, order } };
-    });
+      return order;
+    };
+    const tab = readTabDrag(e.dataTransfer);
+    const foreign = tab !== null && tab.surface !== surface && CONTAINER_HOSTS.includes(surface) ? tab.key : undefined;
+    // A view declared in a container, as a tab of main: a container of its own here.
+    const home = foreign === undefined ? undefined : scena.surfaces.homeOf(foreign);
+    const declared = foreign !== undefined && containerOfTab(foreign) === undefined && home !== undefined
+      && home !== 'main' && !home.startsWith('window:') && !CONTAINER_HOSTS.includes(home);
+    const container = foreign === undefined ? undefined : containerOfTab(foreign) ?? (declared ? `view:${foreign}` : undefined);
+    if (container !== undefined && foreign !== undefined) {
+      if (declared) hostView(scena, foreign, surface);
+      else openContainer(scena, container, surface);
+      const now = scena.layout.get().surfaces[surface];
+      scena.layout.setSurface(surface, { ...now, split: { ...now?.split, order: orderWith(containerKey(container)) } });
+      endTabDrag();
+      return true;
+    }
+    return dropHere(scena, e.dataTransfer, surface, (key) => ({ split: { ...state.split, order: orderWith(key) } }));
   }
 
   // A tab dropped outside the browser window, where no surface took it, opens
