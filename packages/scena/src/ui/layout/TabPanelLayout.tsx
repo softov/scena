@@ -42,6 +42,7 @@ import type { BindingPath } from '../../sdk/component-graph.js';
 import { mountStyle } from './mount-style.js';
 
 // Multi-group tabs. Recursive binary tree: a leaf is one Tab strip; a split
+import { useSidewaysWheel } from '../../react/hooks/useSidewaysWheel.js';
 // holds two children with a draggable divider. Drag a tab onto another
 // leaf's 5 zones to either join (center) or split (top/right/bottom/left).
 // Each leaf has a top-right [...] menu for group-level actions.
@@ -111,21 +112,8 @@ function GroupPanel({ leaf, ctx }: { leaf: TabPanelLeaf; ctx: TabPanelContext })
   const bodyRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
 
-  // Vertical wheel → horizontal scroll on the leaf's tab strip. Native
-  // listener (not React's onWheel) so we can preventDefault — React's
-  // synthetic wheel is passive and would scroll the surrounding page
-  // vertically instead. Same pattern as packages/web's TabBar.
-  useEffect(() => {
-    const el = tabsRef.current;
-    if (!el) return;
-    function onWheel(e: WheelEvent) {
-      if (e.deltaY === 0) return;
-      e.preventDefault();
-      el!.scrollLeft += e.deltaY;
-    }
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  // The wheel scrolls the leaf's tab strip sideways.
+  useSidewaysWheel(tabsRef);
 
   // Drop-preview cleanup. Two HTML5 DnD quirks bite here:
   //   1) `dragleave` fires when the cursor enters a CHILD of the body
