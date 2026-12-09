@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Popup } from '../../src/ui/overlay/Popup.js';
 
@@ -38,13 +39,114 @@ describe('Popup', () => {
     expect(container.querySelector('.oo-popup')).toBeNull();
   });
 
-  it('closes on a click outside it, and not on one inside it', async () => {
+  it('closes on a pointer down outside it, and not on one inside it', () => {
     const onClose = vi.fn();
     render(<Popup x={10} y={10} onClose={onClose}><button type="button">row</button></Popup>);
-    await act(() => new Promise((done) => setTimeout(done, 0)));
-    (document.querySelector('.oo-popup button') as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'row' }));
     expect(onClose).not.toHaveBeenCalled();
-    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    fireEvent.pointerDown(document.body);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('closes on a pointer down inside an element that stops propagation', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <Popup x={10} y={10} onClose={onClose}>rows</Popup>
+        <div data-testid="stops" onPointerDown={(event) => event.stopPropagation()}>composer</div>
+      </>,
+    );
+    fireEvent.pointerDown(screen.getByTestId('stops'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when a textarea outside it takes focus', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <Popup x={10} y={10} onClose={onClose}>rows</Popup>
+        <textarea aria-label="composer" />
+      </>,
+    );
+    fireEvent.focusIn(screen.getByLabelText('composer'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when the person types outside it', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <Popup x={10} y={10} onClose={onClose}>rows</Popup>
+        <textarea aria-label="composer" />
+      </>,
+    );
+    fireEvent.keyDown(screen.getByLabelText('composer'), { key: 'h' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape, though a handler below stops the key', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <Popup x={10} y={10} onClose={onClose}>rows</Popup>
+        <div data-testid="stops" tabIndex={0} onKeyDown={(event) => event.stopPropagation()}>page</div>
+      </>,
+    );
+    fireEvent.keyDown(screen.getByTestId('stops'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when the window loses focus', () => {
+    const onClose = vi.fn();
+    render(<Popup x={10} y={10} onClose={onClose}>rows</Popup>);
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the focus that the opening right click moves onto its row', () => {
+    render(<RightClickMenu />);
+    const row = screen.getByTestId('row');
+    fireEvent.contextMenu(row);
+    expect(document.querySelector('.oo-popup')).not.toBeNull();
+    fireEvent.focusIn(row);
+    expect(document.querySelector('.oo-popup')).not.toBeNull();
+  });
+
+  it('leaves a press on the button that opened it to that button, so it toggles', () => {
+    render(<ToggleMenu />);
+    const opener = screen.getByRole('button', { name: 'menu' });
+
+    fireEvent.click(opener);
+    expect(document.querySelector('.oo-popup')).not.toBeNull();
+
+    fireEvent.pointerDown(opener);
+    expect(document.querySelector('.oo-popup')).not.toBeNull();
+
+    fireEvent.click(opener);
+    expect(document.querySelector('.oo-popup')).toBeNull();
+  });
 });
+
+function ToggleMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        menu
+      </button>
+      {open ? <Popup x={10} y={10} onClose={() => setOpen(false)}><span>rows</span></Popup> : null}
+    </>
+  );
+}
+
+function RightClickMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div data-testid="row" onContextMenu={(event) => { event.preventDefault(); setOpen(true); }}>row</div>
+      {open ? <Popup x={10} y={10} onClose={() => setOpen(false)}><span>rows</span></Popup> : null}
+    </>
+  );
+}
