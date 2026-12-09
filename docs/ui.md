@@ -118,7 +118,12 @@ are the right-click surface; `ContainerMenu` is the header overflow;
 module scope. Inline, the picker rebuilds itself every render and throws away
 the submenu a click has just opened.
 
-**`ui/overlay`** — `Modal`. **`ui/media`** — `Video`, `Audio`.
+**`ui/overlay`** — `Popup` is an anchored floating panel; every menu and
+picker drawn inside one closes on a pointer down or a focus outside it, on
+Escape, and when its window loses focus. The control that opened it, marked
+with `aria-haspopup` or `aria-expanded`, keeps its own click: pressing it
+again toggles the popup rather than closing it and opening it again.
+`Modal` is a dialog over a backdrop. **`ui/media`** — `Video`, `Audio`.
 **`ui/embed`** — `HtmlEmbed`. **`ui/chart`** — `BarChart`, `LineChart`,
 `Sparkline`, `Donut`. **`ui/campus`** — the spatial canvas: `CampusView`,
 `CampusNodus`, `CampusStratum`, `CampusVelum`, `CampusMappa`, `useCampus`,
