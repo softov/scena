@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useOwnerDocument } from '../../react/OwnerDocument.js';
+import { openingFor, watchActivations, type Opening } from './activation.js';
 
 export interface PopupProps {
   // Anchor position (typically a mouse event's clientX / clientY). The
@@ -25,10 +26,10 @@ export interface PopupProps {
   children: ReactNode;
 }
 
-// Reusable popup positioned at fixed (x, y). Handles outside-click close,
-// Escape key close, and viewport-edge clamping. Used by the MenuPopup wrapper
-// in CustomShell and available to any layout / app that wants an anchored
-// floating panel.
+// Reusable popup positioned at fixed (x, y). Handles outside dismissal (a
+// press, a focus or typing outside it, and the window losing focus), Escape,
+// and viewport-edge clamping. Used by the MenuPopup wrapper in CustomShell and
+// available to any layout / app that wants an anchored floating panel.
 //
 // It draws into the `body` of its owner document (useOwnerDocument), wherever the caller renders it: inside a
 // parent that makes its own stacking context (a sticky header with a
@@ -52,6 +53,25 @@ export function Popup({
   const ref = useRef<HTMLDivElement>(null);
   const { document: doc, window: win } = useOwnerDocument();
   const [pos, setPos] = useState({ left: x, top: y });
+  // What opened this popup, if an interaction did. A press on the control is
+  // the toggle its own click performs, and must not close the popup here, or
+  // that click would open it again at once. A focus on the element the opening
+  // interaction landed on is that interaction's own focus, not a dismissal.
+  const opening = useRef<Opening | undefined>(undefined);
+  if (opening.current === undefined) {
+    watchActivations(doc);
+    const found = openingFor(doc);
+    opening.current = {
+      control: found.control !== null && found.control.isConnected ? found.control : null,
+      target: found.target !== null && found.target.isConnected ? found.target : null,
+    };
+  }
+  // The parent owns the open state and hands in a new `onClose` on each render.
+  // Reading it through a ref keeps the listeners below attached once, so no
+  // render can leave a press or a key unheard.
+  const onCloseNow = useRef(onClose);
+  onCloseNow.current = onClose;
+  const close = (): void => onCloseNow.current?.();
 
   // Clamp to the viewport, and again whenever the popup or the window changes
   // size: a menu whose rows load after mount grows past the edge otherwise.
@@ -79,40 +99,76 @@ export function Popup({
     };
   }, [x, y, win]);
 
-  // Outside-click close. We defer adding the listener one tick so the click
-  // that opened the popup doesn't immediately close it (the click handler
-  // that called onOpen lives in the same microtask as the document listener
-  // attachment, so the bubbling click would otherwise re-enter here).
+  // Outside dismissal, in the capture phase on the document: a press or a
+  // focus that lands outside closes, even when something between the target
+  // and the document stops the event from bubbling. An element that calls
+  // `preventDefault` on its own pointerdown suppresses the mousedown that used
+  // to be listened for, and a Tab press moves the focus with no mouse event at
+  // all, which is why the old bubbling mousedown listener missed both.
   useEffect(() => {
-    if (!closeOnOutsideClick || !onClose) return;
-    let mounted = true;
-    function onMouseDown(e: MouseEvent) {
-      if (!mounted || !ref.current) return;
-      if (ref.current.contains(e.target as Node)) return;
-      onClose?.();
+    if (!closeOnOutsideClick || onClose === undefined) return;
+    function onPointerDown(e: PointerEvent) {
+      const el = ref.current;
+      if (el === null) return;
+      const target = e.target as Node | null;
+      if (target === null || el.contains(target)) return;
+      // The primary press on the opener is its own toggle.
+      const owner = opening.current?.control;
+      if (e.button === 0 && owner != null && owner.contains(target)) return;
+      close();
     }
-    const id = setTimeout(() => {
-      if (mounted) doc.addEventListener('mousedown', onMouseDown);
-    }, 0);
+    function onFocusIn(e: FocusEvent) {
+      const el = ref.current;
+      if (el === null) return;
+      const target = e.target as Node | null;
+      if (target === null || el.contains(target)) return;
+      // A click focuses the control before its click toggles the popup, and a
+      // right click can focus its target just after the menu opened.
+      const opened = opening.current;
+      if (opened?.control?.contains(target) === true) return;
+      if (opened?.target?.contains(target) === true) return;
+      close();
+    }
+    function onBlur() {
+      close();
+    }
+    doc.addEventListener('pointerdown', onPointerDown, true);
+    doc.addEventListener('focusin', onFocusIn, true);
+    win.addEventListener('blur', onBlur);
     return () => {
-      mounted = false;
-      clearTimeout(id);
-      doc.removeEventListener('mousedown', onMouseDown);
+      doc.removeEventListener('pointerdown', onPointerDown, true);
+      doc.removeEventListener('focusin', onFocusIn, true);
+      win.removeEventListener('blur', onBlur);
     };
-  }, [closeOnOutsideClick, onClose, doc]);
+    // `close` reads the latest `onClose` through a ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeOnOutsideClick, doc, win]);
 
-  // Escape close.
+  // Escape, and typing outside, in the capture phase for the same reason.
+  // Typing closes a popup that was left open while the focus was already
+  // elsewhere: no focus change follows it, so `focusin` cannot see it.
   useEffect(() => {
-    if (!closeOnEscape || !onClose) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape') return;
-      // Used: a layout that closes on Esc leaves it to the menu.
-      e.preventDefault();
-      onClose?.();
+    if ((!closeOnEscape && !closeOnOutsideClick) || onClose === undefined) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (!closeOnEscape) return;
+        // Used: a layout that closes on Esc leaves it to the menu.
+        e.preventDefault();
+        close();
+        return;
+      }
+      if (!closeOnOutsideClick || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = ref.current;
+      const target = e.target as Node | null;
+      if (el !== null && target !== null && el.contains(target)) return;
+      const typing = e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter';
+      if (typing) close();
     }
-    doc.addEventListener('keydown', onKey);
-    return () => doc.removeEventListener('keydown', onKey);
-  }, [closeOnEscape, onClose, doc]);
+    doc.addEventListener('keydown', onKeyDown, true);
+    return () => doc.removeEventListener('keydown', onKeyDown, true);
+    // `close` reads the latest `onClose` through a ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeOnEscape, closeOnOutsideClick, doc]);
 
   return createPortal(
     <div
@@ -127,7 +183,9 @@ export function Popup({
         overflowY: 'auto',
         ...style,
       }}
-      // Stop clicks from bubbling into the outside-click listener.
+      // Keep a press in the popup out of a surrounding document listener,
+      // such as a dropdown's own outside-click close. The popup's own
+      // dismissal listens in the capture phase and checks containment.
       onMouseDown={(e) => e.stopPropagation()}
     >
       {children}
