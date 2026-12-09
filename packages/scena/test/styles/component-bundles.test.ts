@@ -1,17 +1,17 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../../src');
 
-/** Every file under `dir` whose name passes `keep`, as paths relative to `src`. */
+/** Every file under `dir` whose name passes `keep`, as `/`-separated paths relative to `src` (the form `@import` uses, on every OS). */
 function filesIn(dir: string, keep: (name: string) => boolean): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) out.push(...filesIn(full, keep));
-    else if (keep(entry)) out.push(relative(src, full));
+    else if (keep(entry)) out.push(relative(src, full).split(sep).join('/'));
   }
   return out.sort();
 }
