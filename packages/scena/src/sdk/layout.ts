@@ -35,6 +35,10 @@ export interface TabPanelLeaf {
   id: string;
   tabs: string[];
   activeKey?: string;
+  // The group's tabs in the order they were last active, most recent first.
+  // When the active tab leaves, the one before it comes back, not `tabs[0]`.
+  // Absent on trees saved before it existed; `activateTab` starts it.
+  recent?: string[];
 }
 
 export type TabPanelDirection = 'row' | 'column';

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  activateTab,
   collectLeaves,
   placeTab,
   reconcile,
@@ -41,6 +42,40 @@ describe('removeTab', () => {
 
   it('returns null when the last tab of the last leaf goes', () => {
     expect(removeTab(leaf('g1', ['a']), 'a')).toBeNull();
+  });
+});
+
+describe('the focus history of a group', () => {
+  const sevenTabs = (): TabPanelLeaf => {
+    let one = leaf('g1', ['A', 'B', 'C', 'D', 'E', 'F', 'G'], 'A');
+    for (const key of ['D', 'G', 'B']) one = activateTab(one, key);
+    return one;
+  };
+
+  it('brings back the tab active before the one dragged out, not the first', () => {
+    const tree = splitAt(sevenTabs(), 'B', 'g1', 'right');
+    expect(leaves(tree)[0]).toMatchObject({ id: 'g1', activeKey: 'G' });
+  });
+
+  it('walks further back as more active tabs leave', () => {
+    let tree: TabPanelNode | null = removeTab(sevenTabs(), 'B');
+    tree = tree && removeTab(tree, 'G');
+    expect(leaves(tree)[0]).toMatchObject({ activeKey: 'D', recent: ['D', 'A'] });
+  });
+
+  it('keeps the history when the active tab is closed', () => {
+    const { tree } = reconcile(sevenTabs(), ['A', 'C', 'D', 'E', 'F', 'G'], undefined);
+    expect(leaves(tree)[0]).toMatchObject({ activeKey: 'G' });
+  });
+
+  it('starts from the active tab of a group saved without a history', () => {
+    const tree = removeTab(activateTab(leaf('g1', ['a', 'b', 'c'], 'c'), 'b'), 'b');
+    expect(leaves(tree)[0]).toMatchObject({ activeKey: 'c' });
+  });
+
+  it('records a tab placed into a group as its latest', () => {
+    const tree = placeTab(twoGroups(), 'c', 'g1', 0);
+    expect(leaves(tree)[0]).toMatchObject({ activeKey: 'c', recent: ['c', 'a'] });
   });
 });
 

@@ -3,9 +3,10 @@ import { besideTab, openTabWindow } from './open-tab-window.js';
 import {
   collectLeaves as collectAllLeaves,
   collectLeavesById,
+  makeLeaf,
   mapLeaves,
-  newLeafId,
   replaceLeaf,
+  withTabs,
 } from '../sdk/tab-panel.js';
 import type { Disposable } from '../sdk/disposable.js';
 import type { CommandContext } from '../sdk/command.js';
@@ -499,20 +500,8 @@ export function registerLayoutCommands(scena: Scena): Disposable {
     const sourceLeaf = collectLeavesById(tree, leafId);
     if (!sourceLeaf) return;
     // Remove the tab from its source leaf.
-    const remaining = sourceLeaf.tabs.filter((k) => k !== key);
-    const sourceUpdated: TabPanelLeaf = {
-      ...sourceLeaf,
-      tabs: remaining,
-      activeKey: remaining.includes(sourceLeaf.activeKey ?? '')
-        ? sourceLeaf.activeKey
-        : remaining[0],
-    };
-    const newLeaf: TabPanelLeaf = {
-      kind: 'leaf',
-      id: newLeafId(),
-      tabs: [key],
-      activeKey: key,
-    };
+    const sourceUpdated = withTabs(sourceLeaf, sourceLeaf.tabs.filter((k) => k !== key));
+    const newLeaf = makeLeaf([key], key);
     const direction = side === 'left' || side === 'right' ? 'row' : 'column';
     const first = side === 'left' || side === 'top' ? newLeaf : sourceUpdated;
     const second = side === 'left' || side === 'top' ? sourceUpdated : newLeaf;
@@ -542,12 +531,7 @@ export function registerLayoutCommands(scena: Scena): Disposable {
     if (!tree) return;
     const leaf = collectLeavesById(tree, leafId);
     if (!leaf) return;
-    const empty: TabPanelLeaf = {
-      kind: 'leaf',
-      id: newLeafId(),
-      tabs: [],
-      activeKey: undefined,
-    };
+    const empty = makeLeaf([]);
     const split: TabPanelSplit = {
       kind: 'split',
       direction,
