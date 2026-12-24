@@ -15,6 +15,7 @@ import type {
 } from '../../sdk/layout.js';
 import type { ResolvedMount } from '../../sdk/mount-surface.js';
 import {
+  activateTab,
   collectLeaves,
   mapLeaves,
   placeTab,
@@ -143,7 +144,7 @@ function GroupPanel({ leaf, ctx }: { leaf: TabPanelLeaf; ctx: TabPanelContext })
 
   function setLeafActive(key: string) {
     const next = mapLeaves(ctx.tree, (l) =>
-      l.id === leaf.id ? { ...l, activeKey: key } : l,
+      l.id === leaf.id ? activateTab(l, key) : l,
     );
     if (next) ctx.commit(next);
     ctx.onActivate(key);

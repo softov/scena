@@ -22,7 +22,31 @@ export function newLeafId(): string {
 }
 
 export function makeLeaf(tabs: string[], activeKey?: string): TabPanelLeaf {
-  return { kind: 'leaf', id: newLeafId(), tabs, activeKey };
+  const leaf: TabPanelLeaf = { kind: 'leaf', id: newLeafId(), tabs, activeKey };
+  return activeKey === undefined ? leaf : activateTab(leaf, activeKey);
+}
+
+// Make `key` the leaf's active tab and put it at the head of `recent`. A leaf
+// saved before `recent` existed seeds it with its current active tab, so the
+// tab it showed is still the one that comes back.
+export function activateTab(leaf: TabPanelLeaf, key: string): TabPanelLeaf {
+  const before = leaf.recent ?? (leaf.activeKey !== undefined ? [leaf.activeKey] : []);
+  const recent = [key, ...before.filter((k) => k !== key && leaf.tabs.includes(k))];
+  return { ...leaf, activeKey: key, recent };
+}
+
+// The leaf with its tabs set to `tabs`. The active tab stays when it is still
+// there; otherwise the most recently active tab left takes over, and only a
+// leaf with no such tab falls back to the first.
+export function withTabs(leaf: TabPanelLeaf, tabs: string[]): TabPanelLeaf {
+  const kept = new Set(tabs);
+  const recent = leaf.recent?.filter((k) => kept.has(k));
+  const activeKey = leaf.activeKey !== undefined && kept.has(leaf.activeKey)
+    ? leaf.activeKey
+    : recent?.[0] ?? tabs[0];
+  const next: TabPanelLeaf = { ...leaf, tabs, activeKey };
+  if (recent !== undefined) next.recent = recent;
+  return next;
 }
 
 export function collectTabs(node: TabPanelNode, out: Set<string>): void {
@@ -50,11 +74,7 @@ export function collectLeaves(node: TabPanelNode, out: TabPanelLeaf[]): void {
 // survive the next render so the user can drop a tab into it.
 export function pruneTree(node: TabPanelNode, alive: Set<string>): TabPanelNode {
   if (node.kind === 'leaf') {
-    const tabs = node.tabs.filter((k) => alive.has(k));
-    const activeKey = node.activeKey && alive.has(node.activeKey)
-      ? node.activeKey
-      : tabs[0];
-    return { ...node, tabs, activeKey };
+    return withTabs(node, node.tabs.filter((k) => alive.has(k)));
   }
   return {
     ...node,
@@ -167,11 +187,11 @@ export function reconcile(
         focusedKey && orphans.includes(focusedKey)
           ? focusedKey
           : orphans[orphans.length - 1];
-      tree = replaceLeaf(tree, target.id, {
-        ...target,
-        tabs: [...target.tabs, ...orphans],
-        activeKey: newActive,
-      });
+      tree = replaceLeaf(
+        tree,
+        target.id,
+        activateTab({ ...target, tabs: [...target.tabs, ...orphans] }, newActive),
+      );
     }
   }
 
@@ -182,7 +202,7 @@ export function reconcile(
   if (focusedKey) {
     const next = mapLeaves(tree, (l) => {
       if (l.tabs.includes(focusedKey) && l.activeKey !== focusedKey) {
-        return { ...l, activeKey: focusedKey };
+        return activateTab(l, focusedKey);
       }
       return l;
     });
@@ -203,7 +223,9 @@ export function treesEqual(a: TabPanelNode | undefined, b: TabPanelNode | undefi
       a.id === b.id &&
       a.activeKey === b.activeKey &&
       a.tabs.length === b.tabs.length &&
-      a.tabs.every((t, i) => t === b.tabs[i])
+      a.tabs.every((t, i) => t === b.tabs[i]) &&
+      (a.recent ?? []).length === (b.recent ?? []).length &&
+      (a.recent ?? []).every((t, i) => t === b.recent?.[i])
     );
   }
   if (a.kind === 'split' && b.kind === 'split') {
@@ -225,11 +247,7 @@ export function removeTab(tree: TabPanelNode, tabKey: string): TabPanelNode | nu
     if (!l.tabs.includes(tabKey)) return l;
     const tabs = l.tabs.filter((k) => k !== tabKey);
     if (tabs.length === 0) return null;
-    return {
-      ...l,
-      tabs,
-      activeKey: l.activeKey === tabKey ? tabs[0] : l.activeKey,
-    };
+    return withTabs(l, tabs);
   });
 }
 
@@ -264,7 +282,7 @@ export function placeTab(
       tabs.splice(fromIdx, 1);
       const adjusted = fromIdx < index ? index - 1 : index;
       tabs.splice(Math.max(0, Math.min(adjusted, tabs.length)), 0, key);
-      return { ...l, tabs, activeKey: key };
+      return activateTab({ ...l, tabs }, key);
     });
   }
   const removed = removeTab(tree, key);
@@ -273,7 +291,7 @@ export function placeTab(
     if (l.id !== leafId) return l;
     const tabs = [...l.tabs];
     tabs.splice(Math.max(0, Math.min(index, tabs.length)), 0, key);
-    return { ...l, tabs, activeKey: key };
+    return activateTab({ ...l, tabs }, key);
   });
 }
 
