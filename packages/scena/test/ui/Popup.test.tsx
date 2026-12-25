@@ -39,6 +39,21 @@ describe('Popup', () => {
     expect(container.querySelector('.oo-popup')).toBeNull();
   });
 
+  it('keeps a right click in it from the tree that rendered it, and from the browser outside a text field', () => {
+    const onParentMenu = vi.fn();
+    render(
+      <div onContextMenu={onParentMenu}>
+        <Popup x={10} y={10}><button type="button">row</button><input aria-label="field" /></Popup>
+      </div>,
+    );
+    const onRow = fireEvent.contextMenu(screen.getByRole('button', { name: 'row' }));
+    const onField = fireEvent.contextMenu(screen.getByRole('textbox', { name: 'field' }));
+    expect(onParentMenu).not.toHaveBeenCalled();
+    // fireEvent returns false when the default was prevented.
+    expect(onRow).toBe(false);
+    expect(onField).toBe(true);
+  });
+
   it('closes on a pointer down outside it, and not on one inside it', () => {
     const onClose = vi.fn();
     render(<Popup x={10} y={10} onClose={onClose}><button type="button">row</button></Popup>);
