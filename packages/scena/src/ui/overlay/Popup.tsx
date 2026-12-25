@@ -187,6 +187,16 @@ export function Popup({
       // such as a dropdown's own outside-click close. The popup's own
       // dismissal listens in the capture phase and checks containment.
       onMouseDown={(e) => e.stopPropagation()}
+      // A portal still bubbles React events to the tree that rendered it, so a
+      // right click in a menu reached the right-click handler of the panel that
+      // opened it, and opened that panel's menu over this one. Keep it here.
+      // A text field keeps the browser's own menu (paste, spelling); anywhere
+      // else the browser's menu would only cover the popup.
+      onContextMenu={(e) => {
+        e.stopPropagation();
+        const target = e.target as HTMLElement;
+        if (target.closest('input, textarea, [contenteditable="true"]') === null) e.preventDefault();
+      }}
     >
       {children}
     </div>,
