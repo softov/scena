@@ -3,6 +3,7 @@ import {
   type ComponentType,
   type ReactNode,
   Suspense,
+  memo,
   useEffect,
   useState,
 } from 'react';
@@ -28,14 +29,25 @@ import { OwnerDocumentProvider } from './OwnerDocument.js';
 import { createPortal } from 'react-dom';
 import type { DragEvent as ReactDragEvent } from 'react';
 
-function renderOneMount(mount: ResolvedMount): ReactNode {
+// A mount's view, drawn again only when its key, its node or its data context
+// changes. A layout re-renders on every layout write, focus and menu of its
+// own; without this, each of those re-rendered every view it holds.
+const MountView = memo(function MountView({ mountKey, node, dataContext }: {
+  mountKey: string;
+  node: ComponentNode;
+  dataContext: ResolvedMount['dataContext'];
+}) {
   return (
-    <MountWrapper mountKey={mount.key} dataContext={mount.dataContext}>
-      <div className="oo-mount" data-mount-key={mount.key}>
-        <ViewMount node={mount.component} />
+    <MountWrapper mountKey={mountKey} dataContext={dataContext}>
+      <div className="oo-mount" data-mount-key={mountKey}>
+        <ViewMount node={node} />
       </div>
     </MountWrapper>
   );
+});
+
+function renderOneMount(mount: ResolvedMount): ReactNode {
+  return <MountView mountKey={mount.key} node={mount.component} dataContext={mount.dataContext} />;
 }
 
 // The empty view `surfaces.setEmpty` gave this surface, kept current.

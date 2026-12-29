@@ -162,6 +162,8 @@ export function createLayoutAPI(deps: LayoutDeps): LayoutAPI & {
     }, SAVE_DEBOUNCE_MS);
   }
 
+  // Whether the last write was a transient one, not mirrored or saved yet.
+  let unsettled = false;
   function notify(opts?: { surface?: SurfaceName; transient?: boolean }): void {
     events.emit('scena:layout:changed', state);
     for (const fn of [...subscribers]) {
@@ -177,7 +179,8 @@ export function createLayoutAPI(deps: LayoutDeps): LayoutAPI & {
     // inherits them, and a write there restyles the whole page, about 180 ms
     // a frame on a large one. The shells size from layout state, which
     // follows the drag; the variables catch up when it ends.
-    if (opts?.transient === true) return;
+    unsettled = opts?.transient === true;
+    if (unsettled) return;
     mirrorToCss(opts?.surface);
     mirrorToStore(opts?.surface);
     scheduleSave();
@@ -209,6 +212,17 @@ export function createLayoutAPI(deps: LayoutDeps): LayoutAPI & {
     },
     setSurface(surface, surfaceState, opts) {
       const current = state.surfaces[surface] ?? { visible: false };
+      // A write of what the surface holds already (a focus on the tab that has
+      // it, which every press in a session does) changes nothing: announcing it
+      // re-rendered every surface of the page.
+      // A settled write after a drag's transient frames still has to mirror
+      // and persist what they ended on, even when it repeats the last frame.
+      if (
+        !unsettled &&
+        opts?.transient !== true &&
+        state.surfaces[surface] !== undefined &&
+        Object.entries(surfaceState).every(([k, v]) => Object.is((current as unknown as Record<string, unknown>)[k], v))
+      ) return;
       state = {
         ...state,
         surfaces: {
