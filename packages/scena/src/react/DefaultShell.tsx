@@ -3,8 +3,9 @@ import type { PresentationPolicy } from '../core/graph/surface-presentation.js';
 import { isOverlaid, resolveSurfacePresentation } from '../core/graph/surface-presentation.js';
 import type { ModusClass } from '../core/store/backends/modus-backend.js';
 import type { SurfaceName } from '../sdk/mount-surface.js';
+import type { SurfaceLayoutState } from '../sdk/layout.js';
 import { useScena } from './ScenaProvider.js';
-import { useLayout } from './hooks/useLayout.js';
+import { useSurfaceLayout } from './hooks/useLayout.js';
 import { useStore } from './hooks/useStore.js';
 import { SurfaceArea } from './SurfaceArea.js';
 import { SurfaceWindows } from './SurfaceWindows.js';
@@ -70,8 +71,17 @@ const STACKED: SurfaceName[] = ['sidebar:right', 'panel:bottom', 'sidebar:left']
 export function DefaultShell({ presentation, dismissOnScrim = true }: DefaultShellProps = {}) {
   const { t } = useI18n();
   const scena = useScena();
-  const layout = useLayout();
-  const surfaces = layout.surfaces;
+  // The surfaces this shell sizes and shows, each its own slice: a write to
+  // `main` (a tab click) is none of the shell's business, and drawing the shell
+  // again drew every surface in it.
+  const surfaces: Partial<Record<SurfaceName, SurfaceLayoutState | undefined>> = {
+    titlebar: useSurfaceLayout('titlebar'),
+    activitybar: useSurfaceLayout('activitybar'),
+    'sidebar:left': useSurfaceLayout('sidebar:left'),
+    'sidebar:right': useSurfaceLayout('sidebar:right'),
+    'panel:bottom': useSurfaceLayout('panel:bottom'),
+    statusbar: useSurfaceLayout('statusbar'),
+  };
 
   // `$/modus/class` is published by the modus backend. Without it registered
   // there is no size class to resolve against, and `large` keeps everything

@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { BindingPath } from '../../sdk/component-graph.js';
 import { useScena } from '../ScenaProvider.js';
 import { useCurrentMountKey, useDataContext } from '../mount-context.js';
@@ -36,12 +36,19 @@ export function useStore<T = unknown>(
     [path, mountKey, dataContext],
   );
 
-  return useSyncExternalStore<T | undefined>(
-    (onChange) => {
+  // Stable while the path is: a new function each render made React drop the
+  // subscription and take it again on every render of every reader.
+  const subscribe = useCallback(
+    (onChange: () => void) => {
       if (resolved === null) return () => undefined;
       const sub = scena.store.subscribe(resolved, () => onChange());
       return () => sub.dispose();
     },
+    [scena, resolved],
+  );
+
+  return useSyncExternalStore<T | undefined>(
+    subscribe,
     () => (resolved === null ? undefined : (readPath(scena.store, undefined, resolved) as T | undefined)),
     () => undefined,
   );

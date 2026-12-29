@@ -41,7 +41,7 @@ export type { OwnerDocument } from './OwnerDocument.js';
 export { Translate, Translate as T } from './Translate.js';
 export type { TranslateProps } from './Translate.js';
 export { useCommand } from './hooks/useCommand.js';
-export { useLayout } from './hooks/useLayout.js';
+export { useLayout, useLayoutSelector, useSurfaceLayout } from './hooks/useLayout.js';
 export { useMounts } from './hooks/useMounts.js';
 // A mount declares its pending work, so a close a person starts asks first.
 export { useCloseGuard } from './hooks/useCloseGuard.js';
