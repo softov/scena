@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LayoutProps } from '../../sdk/layout.js';
 import { SurfaceArea } from '../../react/SurfaceArea.js';
-import { useLayout } from '../../react/hooks/useLayout.js';
+import { useLayoutSelector } from '../../react/hooks/useLayout.js';
 import { RailAsTabs } from './rail-tabs.js';
 
 // A host of containers, as VS Code's side bar is. A container is a surface of
@@ -15,10 +15,10 @@ import { RailAsTabs } from './rail-tabs.js';
 const IN_FLOW = { position: 'static', height: 'auto', zIndex: 'auto', width: '100%' } as const;
 
 export function ContainersLayout({ state, renderEmpty }: LayoutProps) {
-  const layout = useLayout();
+  const activitybarHidden = useLayoutSelector((layout) => layout.surfaces.activitybar?.visible === false);
   const section = state.section;
   const position = state.strip?.position ?? 'vertical';
-  const railShown = position !== 'vertical' && layout.surfaces.activitybar?.visible !== false;
+  const railShown = position !== 'vertical' && !activitybarHidden;
   const bar = railShown ? (
     <div className="oo-containers__bar" data-position={position} style={{ flex: '0 0 auto' }}>
       {/* Horizontal, as the narrow screen's bar draws it, but in the sidebar's flow, not pinned to the window's bottom edge. */}

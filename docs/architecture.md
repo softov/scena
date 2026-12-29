@@ -278,6 +278,12 @@ to a question the store already answers; the store is authoritative, and the
 only reason to hold local state is something that has not been committed yet —
 the text in a composer before it is sent.
 
+The layout has the same rule. `useLayout()` returns all of it and re-renders on
+every layout write, of any surface: a tab click in `main` is one. A component
+that reads one surface reads it with `useSurfaceLayout(surface)`, and one that
+reads a value derived from several with `useLayoutSelector(select, equal?)`;
+each re-renders only when what it reads changes.
+
 ## What is deliberately not here
 
 - **No router.** Surfaces and mounts are the navigation model. An app that

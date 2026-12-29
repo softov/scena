@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useScena } from './ScenaProvider.js';
-import { useLayout } from './hooks/useLayout.js';
+import { useLayoutSelector } from './hooks/useLayout.js';
 import { useMounts } from './hooks/useMounts.js';
 import { OwnerDocumentProvider } from './OwnerDocument.js';
 import { SurfaceArea } from './SurfaceArea.js';
@@ -81,7 +81,6 @@ export interface SurfaceWindowsProps {
 
 export function SurfaceWindows({ renderBlocked = defaultBlocked }: SurfaceWindowsProps = {}) {
   const scena = useScena();
-  const layout = useLayout();
   const opened = useRef(new Map<SurfaceName, Opened>());
   const leaving = useRef(false);
   const pendingClose = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -91,10 +90,11 @@ export function SurfaceWindows({ renderBlocked = defaultBlocked }: SurfaceWindow
 
   // Joined, so the effect below runs when the set of windows changes, not on
   // every layout write (a bounds check writes once a second).
-  const wantedKey = Object.entries(layout.surfaces)
+  // Selected as that string, so a tab click in `main` does not draw this again.
+  const wantedKey = useLayoutSelector((layout) => Object.entries(layout.surfaces)
     .filter(([name, state]) => isWindowSurface(name) && state?.window !== undefined && state.visible !== false)
     .map(([name]) => name)
-    .join('\n');
+    .join('\n'));
   const wanted = useMemo(() => (wantedKey === '' ? [] : wantedKey.split('\n')), [wantedKey]);
 
   const close = useCallback((surface: SurfaceName) => {
@@ -196,15 +196,18 @@ export function SurfaceWindows({ renderBlocked = defaultBlocked }: SurfaceWindow
   // A window surface with no place and no window is left over: a removed
   // surface whose layout was still drawn wrote its tab tree back, and
   // `setSurface` made the surface again. Remove it once its window is gone.
+  const placelessKey = useLayoutSelector((layout) => Object.entries(layout.surfaces)
+    .filter(([name, state]) => isWindowSurface(name) && state?.window === undefined)
+    .map(([name]) => name)
+    .join('\n'));
   useEffect(() => {
-    const stale = Object.entries(layout.surfaces)
-      .filter(([name, state]) => isWindowSurface(name) && state?.window === undefined && !opened.current.has(name))
-      .map(([name]) => name);
+    if (placelessKey === '') return;
+    const stale = placelessKey.split('\n').filter((name) => !opened.current.has(name));
     if (stale.length === 0) return;
     let next = scena.layout.get();
     for (const name of stale) next = removeSurface(next, name);
     scena.layout.set(next);
-  }, [layout, scena]);
+  }, [placelessKey, wanted, scena]);
 
   // The page leaving closes the windows, and keeps their surfaces.
   useEffect(() => {
@@ -276,11 +279,10 @@ function defaultBlocked(blocked: SurfaceName[], openBlocked: () => void, dismiss
 // removes the surface once the last tab has left it.
 function WindowSurface({ surface, window: win }: { surface: SurfaceName; window: Window }) {
   const scena = useScena();
-  const layout = useLayout();
+  const active = useLayoutSelector((layout) => layout.surfaces[surface]?.activeContainerKey);
   const mounts = useMounts(surface);
   const hadTabs = useRef(false);
 
-  const active = layout.surfaces[surface]?.activeContainerKey;
   const shown = mounts.find((m) => m.key === active) ?? mounts[mounts.length - 1];
   const title = shown?.props?.title;
   useEffect(() => {

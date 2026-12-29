@@ -18,7 +18,7 @@ import type {
 import type { SurfaceName, ResolvedMount } from '../sdk/mount-surface.js';
 import type { ComponentNode } from '../sdk/component-graph.js';
 import { useScena } from './ScenaProvider.js';
-import { useLayout } from './hooks/useLayout.js';
+import { useSurfaceLayout } from './hooks/useLayout.js';
 import { useMounts } from './hooks/useMounts.js';
 import { MountWrapper, ViewMount } from './ViewMount.js';
 import { useSurfaceResize, type SurfaceResizeSpec } from './useSurfaceResize.js';
@@ -126,12 +126,13 @@ export function SurfaceArea({
   role,
 }: SurfaceAreaProps) {
   const scena = useScena();
-  const layoutState = useLayout();
+  // This surface's state only: a write to another surface (a tab click in
+  // `main`) re-rendered every surface of the page, and each layout in it.
+  const ownState = useSurfaceLayout(surface);
   const mounts = useMounts(surface);
   const emptyNode = useEmptyNode(surface);
   const resizeBinding = useSurfaceResize(surface, presentation, resize);
-  const surfaceState: SurfaceLayoutState =
-    layoutState.surfaces[surface] ?? { visible: true };
+  const surfaceState: SurfaceLayoutState = ownState ?? { visible: true };
   const layoutId = surfaceState.layout ?? layout ?? 'default';
 
   const [registryTick, setRegistryTick] = useState(0);
