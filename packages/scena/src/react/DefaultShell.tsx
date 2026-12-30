@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { ComponentType, CSSProperties } from 'react';
 import type { PresentationPolicy } from '../core/graph/surface-presentation.js';
 import { isOverlaid, resolveSurfacePresentation } from '../core/graph/surface-presentation.js';
 import type { ModusClass } from '../core/store/backends/modus-backend.js';
@@ -31,6 +31,13 @@ export interface DefaultShellProps {
    * place. Pass false for an app that wants a modal drawer.
    */
   dismissOnScrim?: boolean;
+  /**
+   * The question a guarded close asks. By default scena's `CloseConfirm`.
+   * Pass a component to draw the app's own, which reads `closeAsked()` and
+   * the `scena:mount:close-asked` event and answers with `answerClose`.
+   * Pass false to draw none, for an app that renders its own elsewhere.
+   */
+  closeConfirm?: ComponentType | false;
 }
 
 // Surfaces that can end up lifted over `main`, in the order the scrim closes
@@ -68,9 +75,10 @@ const STACKED: SurfaceName[] = ['sidebar:right', 'panel:bottom', 'sidebar:left']
  * An app that wants different chrome composes `SurfaceArea` itself -- see the
  * playground's CustomShell.
  */
-export function DefaultShell({ presentation, dismissOnScrim = true }: DefaultShellProps = {}) {
+export function DefaultShell({ presentation, dismissOnScrim = true, closeConfirm }: DefaultShellProps = {}) {
   const { t } = useI18n();
   const scena = useScena();
+  const Question = closeConfirm || CloseConfirm;
   // The surfaces this shell sizes and shows, each its own slice: a write to
   // `main` (a tab click) is none of the shell's business, and drawing the shell
   // again drew every surface in it.
@@ -268,7 +276,7 @@ export function DefaultShell({ presentation, dismissOnScrim = true }: DefaultShe
         }}
       />
 
-      <CloseConfirm />
+      {closeConfirm === false ? null : <Question />}
       <SurfaceWindows />
     </div>
   );

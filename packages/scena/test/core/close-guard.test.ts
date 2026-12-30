@@ -138,4 +138,16 @@ describe('close guards', () => {
     expect(switches('main', 'tab')).toContain('surface.setLayout.split');
     expect(switches('main', 'tab')).not.toContain('surface.setLayout.tab');
   });
+
+  it('carries what a guard gives with its reason, untouched', () => {
+    const { scena, keysAt } = opened('a');
+    const detail = { anything: 1 };
+    scena.surfaces.guardClose('a', () => ({ reason: 'Pending', detail }));
+    scena.surfaces.requestClose('a');
+    const ask = scena.surfaces.closeAsked();
+    expect(ask).toEqual({ key: 'a', title: 'A', reason: 'Pending', detail });
+    expect(ask?.detail).toBe(detail);
+    scena.surfaces.answerClose(true);
+    expect(keysAt()).toEqual([]);
+  });
 });

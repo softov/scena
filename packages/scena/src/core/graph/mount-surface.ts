@@ -4,6 +4,7 @@ import { isDataBinding } from '../../sdk/component-graph.js';
 import type { EventBus } from '../../sdk/events.js';
 import type {
   CloseAsk,
+  CloseGuardAnswer,
   MountDeclaration,
   MountDisplay,
   MountHandle,
@@ -56,7 +57,7 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & M
   let placeListener: ((key: string, surface: SurfaceName | undefined) => void) | null = null;
   const visibleByKey = new Set<string>();
   // Per mount, what closing it now would lose. Cleared when it closes.
-  const guardsByKey = new Map<string, Set<() => string | null>>();
+  const guardsByKey = new Map<string, Set<() => string | CloseGuardAnswer | null>>();
   // Closes that wait for an answer, asked one at a time: "Close others" over
   // two edited tabs asks twice.
   const asking: (CloseAsk & { opts?: { reason?: string } })[] = [];
@@ -254,7 +255,7 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & M
     if (at === 0) announceAsk();
   }
 
-  function guardClose(key: string, guard: () => string | null): Disposable {
+  function guardClose(key: string, guard: () => string | CloseGuardAnswer | null): Disposable {
     let guards = guardsByKey.get(key);
     if (!guards) {
       guards = new Set();
@@ -271,23 +272,25 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & M
   function requestClose(key: string, opts?: { reason?: string }): void {
     const mount = mountsByKey.get(key);
     if (!mount) return;
-    let reason: string | null = null;
+    let answer: string | CloseGuardAnswer | null = null;
     for (const guard of guardsByKey.get(key) ?? []) {
-      reason = guard();
-      if (reason !== null) break;
+      answer = guard();
+      if (answer !== null) break;
     }
-    if (reason === null) {
+    if (answer === null) {
       close(key, opts);
       return;
     }
     if (asking.some((one) => one.key === key)) return;
-    asking.push({ key, title: mount.props?.title, reason, opts });
+    const { reason, detail } = typeof answer === 'string' ? { reason: answer, detail: undefined } : answer;
+    asking.push({ key, title: mount.props?.title, reason, opts, ...(detail === undefined ? {} : { detail }) });
     if (asking.length === 1) announceAsk();
   }
 
   function closeAsked(): CloseAsk | null {
     const head = asking[0];
-    return head === undefined ? null : { key: head.key, title: head.title, reason: head.reason };
+    if (head === undefined) return null;
+    return { key: head.key, title: head.title, reason: head.reason, ...(head.detail === undefined ? {} : { detail: head.detail }) };
   }
 
   function answerClose(yes: boolean): void {

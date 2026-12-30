@@ -198,3 +198,18 @@ describe('DefaultShell without a modus backend', () => {
     expect(typeof scena.store.get('$/modus/class')).toBe('string');
   });
 });
+
+describe('DefaultShell close question', () => {
+  it('draws scena\'s by default, the app\'s when given, and none on false', () => {
+    const Own = () => <div data-testid="own-question" />;
+    const shown = (node: ReactNode) => {
+      const view = mount(createScena(), node);
+      const result = { scena: view.container.querySelector('.oo-close-confirm') !== null, own: view.queryByTestId('own-question') !== null };
+      view.unmount();
+      return result;
+    };
+    expect(shown(<DefaultShell />)).toEqual({ scena: true, own: false });
+    expect(shown(<DefaultShell closeConfirm={Own} />)).toEqual({ scena: false, own: true });
+    expect(shown(<DefaultShell closeConfirm={false} />)).toEqual({ scena: false, own: false });
+  });
+});

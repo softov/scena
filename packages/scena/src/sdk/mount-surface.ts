@@ -194,7 +194,9 @@ export interface MountSurfaceRegistry {
    */
   requestClose(key: string, opts?: { reason?: string }): void;
   // `guard` returns why closing now loses work, or null when nothing is lost.
-  guardClose(key: string, guard: () => string | null): Disposable;
+  // It may answer `{ reason, detail }`: the ask carries `detail` untouched,
+  // for an app's own close question to read.
+  guardClose(key: string, guard: () => string | CloseGuardAnswer | null): Disposable;
   // The close that waits for an answer, or null.
   closeAsked(): CloseAsk | null;
   // true closes the asked mount, false keeps it open.
@@ -229,6 +231,14 @@ export interface CloseAsk {
   key: string;
   title?: Label;
   reason: string;
+  // What the guard gave with its reason. scena never reads it.
+  detail?: unknown;
+}
+
+// What a close guard answers when it gives more than a reason.
+export interface CloseGuardAnswer {
+  reason: string;
+  detail?: unknown;
 }
 
 export interface OpenResourceOptions {

@@ -209,6 +209,15 @@ take it off on `scena:window:closed`. To reopen the windows' tabs after a
 reload, restore the mounts of each surface `isWindowSurface` names, beside
 `main`.
 
+**Asking before a close loses work.** A page with pending work calls
+`useCloseGuard(() => reason | null)`. A close a person starts then asks in
+`CloseConfirm`: *Keep open* or *Close*. An app that wants another question
+draws its own: `DefaultShell`'s `closeConfirm` takes its component, or false
+to draw none. The guard may answer `{ reason, detail }`; scena carries
+`detail` on the ask and never reads it. The app's question reads
+`closeAsked()` and the `scena:mount:close-asked` event, does what it wants
+with `detail`, and answers with `answerClose(true | false)`.
+
 **Making a row draggable onto the surfaces.** A list row, such as a session
 in an explorer, calls `startOpenDrag(e.dataTransfer, { key, resource, props })`
 from its `dragstart`; `Listable` takes it as `onRowDragStart`. Use the same key
