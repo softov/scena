@@ -44,6 +44,6 @@ export { useCommand } from './hooks/useCommand.js';
 export { useLayout, useLayoutSelector, useSurfaceLayout } from './hooks/useLayout.js';
 export { useMounts } from './hooks/useMounts.js';
 // A mount declares its pending work, so a close a person starts asks first.
-export { useCloseGuard } from './hooks/useCloseGuard.js';
+export { useCloseGuard, type CloseGuardOptions } from './hooks/useCloseGuard.js';
 export { useSidewaysWheel } from './hooks/useSidewaysWheel.js';
 export { useSurfacePresentation } from './hooks/useSurfacePresentation.js';
