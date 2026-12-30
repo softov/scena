@@ -6,7 +6,7 @@ import { useScena } from './ScenaProvider.js';
 
 /**
  * The question a guarded close asks: close, and lose the work, or keep it
- * open. A guard that can save the work adds Save, and Close reads Don't save. It is a native modal <dialog>, so it sits over everything, keeps the
+ * open. It is a native modal <dialog>, so it sits over everything, keeps the
  * focus inside, and gives the focus back when it closes. Esc and a click
  * beside it keep the mount open.
  *
@@ -60,28 +60,14 @@ export function CloseConfirm() {
       <p id="oo-close-confirm-reason" className="oo-close-confirm__reason">
         {shown?.reason}
       </p>
-      {shown?.canSave ? (
-        <div className="oo-close-confirm__actions">
-          <button type="button" data-variant="primary" autoFocus onClick={() => void scena.surfaces.saveAndClose()}>
-            {t('save', 'Save')}
-          </button>
-          <button type="button" data-variant="danger" onClick={() => scena.surfaces.answerClose(true)}>
-            {t('discard', "Don't save")}
-          </button>
-          <button type="button" onClick={() => scena.surfaces.answerClose(false)}>
-            {t('keep', 'Keep open')}
-          </button>
-        </div>
-      ) : (
-        <div className="oo-close-confirm__actions">
-          <button type="button" autoFocus onClick={() => scena.surfaces.answerClose(false)}>
-            {t('keep', 'Keep open')}
-          </button>
-          <button type="button" data-variant="danger" onClick={() => scena.surfaces.answerClose(true)}>
-            {t('close', 'Close')}
-          </button>
-        </div>
-      )}
+      <div className="oo-close-confirm__actions">
+        <button type="button" autoFocus onClick={() => scena.surfaces.answerClose(false)}>
+          {t('keep', 'Keep open')}
+        </button>
+        <button type="button" data-variant="danger" onClick={() => scena.surfaces.answerClose(true)}>
+          {t('close', 'Close')}
+        </button>
+      </div>
     </dialog>
   );
 }
