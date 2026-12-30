@@ -26,13 +26,18 @@ function Editor({ dirty }: { dirty: boolean }) {
   return <textarea aria-label="text" />;
 }
 
-function setup(dirty: boolean) {
+function ActingEditor({ run }: { run: () => Promise<boolean> }) {
+  useCloseGuard(() => 'The changes are not saved.', { actions: [{ label: 'Write', variant: 'primary', run }], closeLabel: 'Lose them' });
+  return <textarea aria-label="text" />;
+}
+
+function setup(dirty: boolean, run?: () => Promise<boolean>) {
   const scena = createScena();
   scena.surfaces.open({ surface: 'main', key: 'doc', resource: { component: 'Doc' }, props: { title: 'notes.md' } });
   const view = render(
     <ScenaProvider scena={scena}>
       <MountContext.Provider value="doc">
-        <Editor dirty={dirty} />
+        {run ? <ActingEditor run={run} /> : <Editor dirty={dirty} />}
       </MountContext.Provider>
       <CloseConfirm />
     </ScenaProvider>,
@@ -73,6 +78,25 @@ describe('CloseConfirm and useCloseGuard', () => {
     act(() => scena.surfaces.requestClose('doc'));
     fireEvent(screen.getByRole('alertdialog'), new Event('cancel', { cancelable: true }));
     expect(open()).toEqual(['doc']);
+  });
+
+  it('draws the guard\'s actions in its words before Close and Keep open, and runs one', async () => {
+    const run = vi.fn(async () => true);
+    const { scena, open } = setup(true, run);
+    act(() => scena.surfaces.requestClose('doc'));
+    expect(screen.getAllByRole('button').map((one) => one.textContent)).toEqual(['Write', 'Lose them', 'Keep open']);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Write' })); });
+    expect(run).toHaveBeenCalledOnce();
+    expect(open()).toEqual([]);
+  });
+
+  it('closes without the action on the named Close', () => {
+    const run = vi.fn(async () => true);
+    const { scena, open } = setup(true, run);
+    act(() => scena.surfaces.requestClose('doc'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lose them' }));
+    expect(run).not.toHaveBeenCalled();
+    expect(open()).toEqual([]);
   });
 
   it('stops guarding when the component unmounts', () => {

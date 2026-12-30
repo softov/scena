@@ -138,4 +138,65 @@ describe('close guards', () => {
     expect(switches('main', 'tab')).toContain('surface.setLayout.split');
     expect(switches('main', 'tab')).not.toContain('surface.setLayout.tab');
   });
+
+  it('draws a guard\'s own actions and runs one, which closes when it answers true', async () => {
+    const { scena, asks, keysAt } = opened('a');
+    let ran = false;
+    scena.surfaces.guardClose('a', () => ({
+      reason: 'Pending',
+      actions: [{ label: 'Keep it', variant: 'primary', run: async () => { ran = true; return true; } }],
+      closeLabel: 'Drop it',
+    }));
+    scena.surfaces.requestClose('a');
+    expect(scena.surfaces.closeAsked()).toEqual({ key: 'a', title: 'A', reason: 'Pending', actions: [{ label: 'Keep it', variant: 'primary' }], closeLabel: 'Drop it' });
+
+    const done = scena.surfaces.runCloseAction(0);
+    // The question goes while the action runs, so the action can ask its own.
+    expect(scena.surfaces.closeAsked()).toBeNull();
+    expect(asks.at(-1)).toBeNull();
+    await done;
+    expect(ran).toBe(true);
+    expect(keysAt()).toEqual([]);
+  });
+
+  it('keeps the mount open when an action answers false or throws', async () => {
+    const { scena, keysAt } = opened('a', 'b');
+    scena.surfaces.guardClose('a', () => ({ reason: 'Pending', actions: [{ label: 'Go', run: () => false }] }));
+    scena.surfaces.guardClose('b', () => ({ reason: 'Pending', actions: [{ label: 'Go', run: async () => { throw new Error('refused'); } }] }));
+    scena.surfaces.requestClose('a');
+    await scena.surfaces.runCloseAction(0);
+    expect(keysAt()).toEqual(['a', 'b']);
+    expect(scena.surfaces.closeAsked()).toBeNull();
+
+    scena.surfaces.requestClose('b');
+    await scena.surfaces.runCloseAction(0);
+    expect(keysAt()).toEqual(['a', 'b']);
+    expect(scena.surfaces.closeAsked()).toBeNull();
+  });
+
+  it('asks the next close only once an action is done, and ignores answers meanwhile', async () => {
+    const { scena, keysAt } = opened('a', 'b');
+    let finish: (closes: boolean) => void = () => {};
+    scena.surfaces.guardClose('a', () => ({ reason: 'Pending', actions: [{ label: 'Go', run: () => new Promise<boolean>((resolve) => { finish = resolve; }) }] }));
+    scena.surfaces.guardClose('b', () => 'Pending');
+    scena.surfaces.requestClose('a');
+    scena.surfaces.requestClose('b');
+    const done = scena.surfaces.runCloseAction(0);
+    expect(scena.surfaces.closeAsked()).toBeNull();
+    scena.surfaces.answerClose(true);
+    expect(keysAt()).toEqual(['a', 'b']);
+    finish(true);
+    await done;
+    expect(keysAt()).toEqual(['b']);
+    expect(scena.surfaces.closeAsked()).toEqual({ key: 'b', title: 'B', reason: 'Pending' });
+  });
+
+  it('does nothing for an action the guard did not give', async () => {
+    const { scena, keysAt } = opened('a');
+    scena.surfaces.guardClose('a', () => 'Pending');
+    scena.surfaces.requestClose('a');
+    await scena.surfaces.runCloseAction(0);
+    expect(keysAt()).toEqual(['a']);
+    expect(scena.surfaces.closeAsked()).toEqual({ key: 'a', title: 'A', reason: 'Pending' });
+  });
 });

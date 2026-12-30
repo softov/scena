@@ -194,11 +194,19 @@ export interface MountSurfaceRegistry {
    */
   requestClose(key: string, opts?: { reason?: string }): void;
   // `guard` returns why closing now loses work, or null when nothing is lost.
-  guardClose(key: string, guard: () => string | null): Disposable;
-  // The close that waits for an answer, or null.
+  // A guard that offers more than Keep open and Close answers a `CloseGuardAnswer`.
+  guardClose(key: string, guard: () => string | CloseGuardAnswer | null): Disposable;
+  // The close that waits for an answer, or null. It is null while an action runs.
   closeAsked(): CloseAsk | null;
   // true closes the asked mount, false keeps it open.
   answerClose(close: boolean): void;
+  /*
+   * Runs the asked mount's action at `index`, one of its guard's `actions`.
+   * The question goes away while it runs, so the action can ask its own. An
+   * action that answers true closes the mount; false, or a throw, keeps it
+   * open. The next close in the queue is asked once the action is done.
+   */
+  runCloseAction(index: number): Promise<void>;
   focus(key: string): void;
   listAt(surface: SurfaceName): ResolvedMount[];
   // Surfaces that currently hold a visible mount, ordered by first mount.
@@ -229,6 +237,31 @@ export interface CloseAsk {
   key: string;
   title?: Label;
   reason: string;
+  // The guard's own buttons, drawn before Close and Keep open.
+  actions?: CloseActionLook[];
+  // The word of the Close button, when the guard names it.
+  closeLabel?: Label;
+}
+
+// How a guard's button looks.
+export interface CloseActionLook {
+  label: Label;
+  variant?: 'primary' | 'danger';
+}
+
+// A button a guard adds to its close question. scena draws it and runs it;
+// what it does is the app's.
+export interface CloseAction extends CloseActionLook {
+  // true closes the mount; false, or a throw, keeps it open.
+  run: () => Promise<boolean> | boolean;
+}
+
+// What a close guard answers when it gives more than a reason.
+export interface CloseGuardAnswer {
+  // Why closing now loses work, as a guard's string says it.
+  reason: string;
+  actions?: CloseAction[];
+  closeLabel?: Label;
 }
 
 export interface OpenResourceOptions {
