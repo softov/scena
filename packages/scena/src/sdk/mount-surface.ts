@@ -194,19 +194,11 @@ export interface MountSurfaceRegistry {
    */
   requestClose(key: string, opts?: { reason?: string }): void;
   // `guard` returns why closing now loses work, or null when nothing is lost.
-  // A guard that can keep the work answers a `CloseGuardAnswer` with `save`.
-  guardClose(key: string, guard: () => string | CloseGuardAnswer | null): Disposable;
-  // The close that waits for an answer, or null. It is null while a save runs.
+  guardClose(key: string, guard: () => string | null): Disposable;
+  // The close that waits for an answer, or null.
   closeAsked(): CloseAsk | null;
   // true closes the asked mount, false keeps it open.
   answerClose(close: boolean): void;
-  /*
-   * Saves the asked mount's work with its guard's `save`, then closes it.
-   * The question goes away while the save runs, so the save can ask its own
-   * (a name, a folder). A save that answers false or throws keeps the mount
-   * open. The next close in the queue is asked once the save is done.
-   */
-  saveAndClose(): Promise<void>;
   focus(key: string): void;
   listAt(surface: SurfaceName): ResolvedMount[];
   // Surfaces that currently hold a visible mount, ordered by first mount.
@@ -237,17 +229,6 @@ export interface CloseAsk {
   key: string;
   title?: Label;
   reason: string;
-  // Whether the mount's guard can save the work first (`saveAndClose`).
-  canSave?: boolean;
-}
-
-// What a close guard answers when closing loses work it can keep.
-export interface CloseGuardAnswer {
-  // Why closing now loses work, as a guard's string says it.
-  reason: string;
-  // Keeps the work. true when it is kept, false when it is not (a refused
-  // write, a name the person did not give).
-  save?: () => Promise<boolean> | boolean;
 }
 
 export interface OpenResourceOptions {

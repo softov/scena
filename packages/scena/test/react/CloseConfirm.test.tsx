@@ -26,18 +26,13 @@ function Editor({ dirty }: { dirty: boolean }) {
   return <textarea aria-label="text" />;
 }
 
-function SavingEditor({ save }: { save: () => Promise<boolean> }) {
-  useCloseGuard(() => 'The changes are not saved.', { save });
-  return <textarea aria-label="text" />;
-}
-
-function setup(dirty: boolean, save?: () => Promise<boolean>) {
+function setup(dirty: boolean) {
   const scena = createScena();
   scena.surfaces.open({ surface: 'main', key: 'doc', resource: { component: 'Doc' }, props: { title: 'notes.md' } });
   const view = render(
     <ScenaProvider scena={scena}>
       <MountContext.Provider value="doc">
-        {save ? <SavingEditor save={save} /> : <Editor dirty={dirty} />}
+        <Editor dirty={dirty} />
       </MountContext.Provider>
       <CloseConfirm />
     </ScenaProvider>,
@@ -78,26 +73,6 @@ describe('CloseConfirm and useCloseGuard', () => {
     act(() => scena.surfaces.requestClose('doc'));
     fireEvent(screen.getByRole('alertdialog'), new Event('cancel', { cancelable: true }));
     expect(open()).toEqual(['doc']);
-  });
-
-  it('asks Save, Don\'t save or Keep open when the guard can save', async () => {
-    const save = vi.fn(async () => true);
-    const { scena, open } = setup(true, save);
-    act(() => scena.surfaces.requestClose('doc'));
-    const names = screen.getAllByRole('button').map((one) => one.textContent);
-    expect(names).toEqual(['Save', "Don't save", 'Keep open']);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
-    expect(save).toHaveBeenCalledOnce();
-    expect(open()).toEqual([]);
-  });
-
-  it('closes without a save on Don\'t save', () => {
-    const save = vi.fn(async () => true);
-    const { scena, open } = setup(true, save);
-    act(() => scena.surfaces.requestClose('doc'));
-    fireEvent.click(screen.getByRole('button', { name: "Don't save" }));
-    expect(save).not.toHaveBeenCalled();
-    expect(open()).toEqual([]);
   });
 
   it('stops guarding when the component unmounts', () => {

@@ -4,7 +4,6 @@ import { isDataBinding } from '../../sdk/component-graph.js';
 import type { EventBus } from '../../sdk/events.js';
 import type {
   CloseAsk,
-  CloseGuardAnswer,
   MountDeclaration,
   MountDisplay,
   MountHandle,
@@ -57,12 +56,10 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & M
   let placeListener: ((key: string, surface: SurfaceName | undefined) => void) | null = null;
   const visibleByKey = new Set<string>();
   // Per mount, what closing it now would lose. Cleared when it closes.
-  const guardsByKey = new Map<string, Set<() => string | CloseGuardAnswer | null>>();
+  const guardsByKey = new Map<string, Set<() => string | null>>();
   // Closes that wait for an answer, asked one at a time: "Close others" over
   // two edited tabs asks twice.
-  const asking: (CloseAsk & { opts?: { reason?: string }; save?: () => Promise<boolean> | boolean })[] = [];
-  // Whether the head of `asking` is saving: nothing is asked meanwhile.
-  let saving = false;
+  const asking: (CloseAsk & { opts?: { reason?: string } })[] = [];
   // Each surface's empty view, newest last: disposing one restores the one before.
   const emptyBySurface = new Map<SurfaceName, ComponentNode[]>();
 
@@ -257,7 +254,7 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & M
     if (at === 0) announceAsk();
   }
 
-  function guardClose(key: string, guard: () => string | CloseGuardAnswer | null): Disposable {
+  function guardClose(key: string, guard: () => string | null): Disposable {
     let guards = guardsByKey.get(key);
     if (!guards) {
       guards = new Set();
@@ -274,52 +271,29 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & M
   function requestClose(key: string, opts?: { reason?: string }): void {
     const mount = mountsByKey.get(key);
     if (!mount) return;
-    let answer: string | CloseGuardAnswer | null = null;
+    let reason: string | null = null;
     for (const guard of guardsByKey.get(key) ?? []) {
-      answer = guard();
-      if (answer !== null) break;
+      reason = guard();
+      if (reason !== null) break;
     }
-    if (answer === null) {
+    if (reason === null) {
       close(key, opts);
       return;
     }
     if (asking.some((one) => one.key === key)) return;
-    const { reason, save } = typeof answer === 'string' ? { reason: answer, save: undefined } : answer;
-    asking.push({ key, title: mount.props?.title, reason, opts, ...(save ? { canSave: true, save } : {}) });
+    asking.push({ key, title: mount.props?.title, reason, opts });
     if (asking.length === 1) announceAsk();
   }
 
   function closeAsked(): CloseAsk | null {
     const head = asking[0];
-    if (head === undefined || saving) return null;
-    return { key: head.key, title: head.title, reason: head.reason, ...(head.canSave ? { canSave: true } : {}) };
+    return head === undefined ? null : { key: head.key, title: head.title, reason: head.reason };
   }
 
   function answerClose(yes: boolean): void {
     const head = asking[0];
-    if (head === undefined || saving) return;
+    if (head === undefined) return;
     if (yes) close(head.key, head.opts);
-    else dropAsk(head.key);
-  }
-
-  async function saveAndClose(): Promise<void> {
-    const head = asking[0];
-    if (head === undefined || saving || !head.save) return;
-    saving = true;
-    events.emit('scena:mount:close-asked', null);
-    let saved = false;
-    try {
-      saved = await head.save();
-    } catch {
-      saved = false;
-    }
-    saving = false;
-    // The mount closed from code while it saved: it left the queue, whose next close is asked now.
-    if (asking[0] !== head) {
-      announceAsk();
-      return;
-    }
-    if (saved) close(head.key, head.opts);
     else dropAsk(head.key);
   }
 
@@ -434,7 +408,6 @@ export function createMountSurfaceRegistry(deps: Deps): MountSurfaceRegistry & M
     guardClose,
     closeAsked,
     answerClose,
-    saveAndClose,
     focus,
     listAt,
     listSurfaces,
