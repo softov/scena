@@ -138,4 +138,62 @@ describe('close guards', () => {
     expect(switches('main', 'tab')).toContain('surface.setLayout.split');
     expect(switches('main', 'tab')).not.toContain('surface.setLayout.tab');
   });
+
+  it('offers a save when the guard can keep the work, and closes once it is kept', async () => {
+    const { scena, asks, keysAt } = opened('a');
+    let kept = false;
+    scena.surfaces.guardClose('a', () => ({ reason: 'Unsaved changes', save: async () => { kept = true; return true; } }));
+    scena.surfaces.requestClose('a');
+    expect(scena.surfaces.closeAsked()).toEqual({ key: 'a', title: 'A', reason: 'Unsaved changes', canSave: true });
+
+    const done = scena.surfaces.saveAndClose();
+    // The question goes while the save runs, so the save can ask its own.
+    expect(scena.surfaces.closeAsked()).toBeNull();
+    expect(asks.at(-1)).toBeNull();
+    await done;
+    expect(kept).toBe(true);
+    expect(keysAt()).toEqual([]);
+  });
+
+  it('keeps the mount open when the save is not kept or throws', async () => {
+    const { scena, keysAt } = opened('a', 'b');
+    scena.surfaces.guardClose('a', () => ({ reason: 'Unsaved', save: () => false }));
+    scena.surfaces.guardClose('b', () => ({ reason: 'Unsaved', save: async () => { throw new Error('refused'); } }));
+    scena.surfaces.requestClose('a');
+    await scena.surfaces.saveAndClose();
+    expect(keysAt()).toEqual(['a', 'b']);
+    expect(scena.surfaces.closeAsked()).toBeNull();
+
+    scena.surfaces.requestClose('b');
+    await scena.surfaces.saveAndClose();
+    expect(keysAt()).toEqual(['a', 'b']);
+    expect(scena.surfaces.closeAsked()).toBeNull();
+  });
+
+  it('asks the next close only once a save is done', async () => {
+    const { scena, keysAt } = opened('a', 'b');
+    let finish: (kept: boolean) => void = () => {};
+    scena.surfaces.guardClose('a', () => ({ reason: 'Unsaved', save: () => new Promise<boolean>((resolve) => { finish = resolve; }) }));
+    scena.surfaces.guardClose('b', () => 'Unsaved');
+    scena.surfaces.requestClose('a');
+    scena.surfaces.requestClose('b');
+    const done = scena.surfaces.saveAndClose();
+    expect(scena.surfaces.closeAsked()).toBeNull();
+    scena.surfaces.answerClose(true);
+    expect(keysAt()).toEqual(['a', 'b']);
+    finish(true);
+    await done;
+    expect(keysAt()).toEqual(['b']);
+    expect(scena.surfaces.closeAsked()).toEqual({ key: 'b', title: 'B', reason: 'Unsaved' });
+  });
+
+  it('does nothing on a save when the guard gave only a reason', async () => {
+    const { scena, keysAt } = opened('a');
+    scena.surfaces.guardClose('a', () => 'Unsaved');
+    scena.surfaces.requestClose('a');
+    expect(scena.surfaces.closeAsked()).toEqual({ key: 'a', title: 'A', reason: 'Unsaved' });
+    await scena.surfaces.saveAndClose();
+    expect(keysAt()).toEqual(['a']);
+    expect(scena.surfaces.closeAsked()).not.toBeNull();
+  });
 });
