@@ -374,7 +374,7 @@ export function SchemaForm({
     <div className="oo-schema-form__modebar">
       {showRootToggle
         ? viewList.map((one) => (
-            <button key={one.id} type="button" data-active={one.id === activeView.id} onClick={() => showView(one.id)}>
+            <button key={one.id} type="button" data-active={one.id === activeView.id} {...(one.title === undefined ? {} : { title: one.title, 'aria-label': one.title })} onClick={() => showView(one.id)}>
               {one.label ?? t(`form/${one.id}`, one.id)}
             </button>
           ))

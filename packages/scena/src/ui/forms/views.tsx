@@ -23,10 +23,12 @@ export interface SchemaFormViewProps {
 }
 
 // One way to look at a form's value. The modebar draws one button per view,
-// labelled `label`, else the translation of `form/<id>`.
+// labelled `label`, else the translation of `form/<id>`. A view whose label is
+// only a glyph sets `title`, the button's tooltip and accessible name.
 export interface SchemaFormView {
   id: string;
   label?: string;
+  title?: string;
   render: ComponentType<SchemaFormViewProps>;
 }
 

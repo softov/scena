@@ -235,6 +235,19 @@ describe('SchemaForm', () => {
     expect(seen.at(-1)).toEqual({ name: 'from view' });
   });
 
+  it('names a view by its title when its label is a glyph', () => {
+    render(
+      <SchemaForm
+        schema={{ type: 'object', properties: { name: { type: 'string' } } }}
+        value={{}}
+        onChange={() => {}}
+        views={[{ ...fieldsView, label: '☷', title: 'Fields' }, { ...jsonView, label: '{…}', title: 'JSON' }]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'JSON' }).getAttribute('title')).toBe('JSON');
+    expect(screen.getByRole('button', { name: 'Fields' }).textContent).toBe('☷');
+  });
+
   // The key a field's button shows, read through the button's description.
   const keyOf = (button: HTMLElement): string | null => document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent ?? null;
 
