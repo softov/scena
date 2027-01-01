@@ -358,28 +358,6 @@ export function ActionList({
     }
   }, [hostCtx]);
 
-  // Flat list of selectable rows (skip group headers and disabled rows).
-  const interactiveRows = useMemo(() => {
-    if (resolved.kind !== 'ready') return [];
-    return resolved.rows.filter((r) => !r.disabled);
-  }, [resolved]);
-
-  // Reset highlight when the row set changes.
-  useEffect(() => {
-    setSelected(0);
-  }, [interactiveRows.length]);
-
-  // Scroll selected into view.
-  useEffect(() => {
-    const el = itemsRef.current;
-    if (!el) return;
-    const selectedEl = el.querySelector<HTMLElement>('[data-selected="true"]');
-    if (selectedEl) selectedEl.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
-
-  // Track focused row for layout='info-list' detail panel.
-  const focusedRow = interactiveRows[selected];
-
   // ---------- Group rows by category --------------------------------------
   const grouped = useMemo(() => {
     if (resolved.kind !== 'ready') return [] as Array<{ label: string | null; rows: Row[] }>;
@@ -403,6 +381,28 @@ export function ActionList({
       rows: buckets.get(k)!,
     }));
   }, [resolved, spec.groupOrder]);
+
+  // Flat list of selectable rows (skip group headers and disabled rows), in the
+  // order they are drawn: grouped, so the highlight, the arrows and Enter all
+  // count the same rows. The registration order is not the drawn order when
+  // `groupOrder` or a later group moves a row.
+  const interactiveRows = useMemo(() => grouped.flatMap((group) => group.rows).filter((r) => !r.disabled), [grouped]);
+
+  // Reset highlight when the row set changes.
+  useEffect(() => {
+    setSelected(0);
+  }, [interactiveRows.length]);
+
+  // Scroll selected into view.
+  useEffect(() => {
+    const el = itemsRef.current;
+    if (!el) return;
+    const selectedEl = el.querySelector<HTMLElement>('[data-selected="true"]');
+    if (selectedEl) selectedEl.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
+
+  // Track focused row for layout='info-list' detail panel.
+  const focusedRow = interactiveRows[selected];
 
   // ---------- Keyboard handler --------------------------------------------
   const handleKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>): boolean => {

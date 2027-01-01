@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { createScena } from '../../src/core/scena.js';
 import { ScenaProvider } from '../../src/react/ScenaProvider.js';
-import { ActionList } from '../../src/ui/menu/ActionList.js';
+import { ActionList, type ActionListController } from '../../src/ui/menu/ActionList.js';
 import { clearMessages, registerMessages, setLocale } from '../../src/core/i18n/registry.js';
 import type { HostCtx, ListSpec, PickerAction } from '../../src/sdk/host.js';
 
@@ -170,3 +170,34 @@ describe('ActionList closes after a choice unless the choice decides', () => {
   });
 });
 
+
+describe('ActionList keyboard follows the drawn order', () => {
+  it('Enter runs the row that is highlighted, when groupOrder draws the groups in another order than they were registered', async () => {
+    const chosen: string[] = [];
+    const moved: ListSpec = {
+      groupOrder: ['Automations', 'Notifications'],
+      items: [
+        { title: 'Notify me', group: 'Notifications', onSelect: () => { chosen.push('notify'); } },
+        { title: 'New automation', group: 'Automations', onSelect: () => { chosen.push('new'); } },
+        { title: 'Show automations', group: 'Automations', onSelect: () => { chosen.push('show'); } },
+      ],
+    };
+    const ref = { current: null as ActionListController | null };
+    const { container } = render(
+      <ScenaProvider scena={createScena()}>
+        <ActionList ref={ref} spec={moved} hostCtx={host} manageKeys={false} />
+      </ScenaProvider>,
+    );
+    expect(container.querySelector('[data-selected="true"]')?.textContent).toContain('New automation');
+    const key = (name: string) => act(() => { ref.current?.handleKey({ key: name, preventDefault: () => undefined } as never); });
+    key('Enter');
+    await act(async () => undefined);
+    key('ArrowDown');
+    key('Enter');
+    await act(async () => undefined);
+    key('ArrowDown');
+    key('Enter');
+    await act(async () => undefined);
+    expect(chosen).toEqual(['new', 'show', 'notify']);
+  });
+});
