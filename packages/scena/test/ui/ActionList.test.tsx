@@ -188,8 +188,7 @@ describe('ActionList keyboard follows the drawn order', () => {
         <ActionList ref={ref} spec={moved} hostCtx={host} manageKeys={false} />
       </ScenaProvider>,
     );
-    const titles = [...container.querySelectorAll('[data-selected]')].map((row) => row.textContent);
-    expect(titles[0]).toContain('New automation');
+    expect(container.querySelector('[data-selected="true"]')?.textContent).toContain('New automation');
     const key = (name: string) => act(() => { ref.current?.handleKey({ key: name, preventDefault: () => undefined } as never); });
     key('Enter');
     await act(async () => undefined);
